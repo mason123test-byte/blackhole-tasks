@@ -471,6 +471,10 @@ function startBlackHoleSession(
       gl.uniform2f(uniforms.resolution, canvas.width, canvas.height);
       gl.uniform1f(uniforms.time, visualComparison.fixedTime ?? (now - startedAt) / 1000);
       refreshSceneTexture();
+      // Image.decode and the GPU upload finish asynchronously. In fixed-time
+      // captures let the upload callback schedule the first measurable frame.
+      // An interim sr0 frame has zero energy even if the final disk is bright.
+      if (freezeAfterValidatedFrame && getExpanded() >= 0.5 && !sceneReady) return;
       gl.uniform1f(uniforms.expanded, getExpanded());
       gl.uniform1f(uniforms.sceneReady, sceneReady ? 1 : 0);
       gl.clearColor(0, 0, 0, 0);

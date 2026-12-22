@@ -94,6 +94,10 @@ describe("black-hole render profiles", () => {
     expect(composedFinishIndex).toBeGreaterThan(compositorDrawIndex);
     expect(readyReportIndex).toBeGreaterThan(composedFinishIndex);
     expect(rendererSource).toContain("effectiveReceiptDiagnostic");
+    const refresh = rendererSource.indexOf("refreshSceneTexture();");
+    const waitForTexture = rendererSource.indexOf("if (freezeAfterValidatedFrame && getExpanded() >= 0.5 && !sceneReady) return;");
+    expect(waitForTexture).toBeGreaterThan(refresh);
+    expect(waitForTexture).toBeLessThan(rendererSource.indexOf("gl.readPixels("));
     expect(rendererSource).toContain("if (!freezeAfterValidatedFrame || !rendererReady) {");
     expect(blackHoleCanvasSource).not.toContain("receiptFrame");
     expect(blackHoleCanvasSource).not.toContain("stopVisualRenderer");

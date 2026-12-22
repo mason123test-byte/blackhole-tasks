@@ -77,7 +77,14 @@ if (-not $visualSource.Contains($hardcodedCandidateCapture)) {
 # bypass is capture-only and is never visual acceptance.
 $readinessAnchor = '[int]$Matches[1] -gt 100 -and [int]$Matches[2] -ge 240 -and [int]$Matches[3] -ge 180'
 $diagnosticReceiptPattern = 'crossingSource=gpu-uniform-readback;requestedCrossingOrder=(first|second|third-plus|third-reach|third-pre-trans|termination);effectiveVisualCompare=[0-9.]+;effectiveCrossingOrder=(first|second|third-plus|third-reach|third-pre-trans|termination)'
-$readinessReplacement = '(([int]$Matches[1] -gt 100) -or ([int]$Matches[1] -ge 8 -and [regex]::IsMatch($lastTitle, ''' + $diagnosticReceiptPattern + ''')) -or ($script:AllowEmptyDiagnosticCapture -and [int]$Matches[1] -ge 0 -and [regex]::IsMatch($lastTitle, ''' + $diagnosticReceiptPattern + '''))) -and [int]$Matches[2] -ge 240 -and [int]$Matches[3] -ge 180'
+# Do not allow the empty-capture exception to consume the loading frame.
+# Require the dimensions, complete FBO and g1 counters from one title.
+$script:ReadyFramePattern = if ($AllowEmptyDiagnosticCapture) {
+  '\|size=([0-9]+)x([0-9]+)\|diag=a[0-9]+-m[0-9]+-am[0-9]+-sr1-e0-f36053;g1=[0-9]+(?:,[0-9]+){11};'
+} else {
+  '\|diag=a[0-9]+-m[0-9]+-am[0-9]+-sr1-e0-f36053;'
+}
+$readinessReplacement = '[regex]::IsMatch($lastTitle, $script:ReadyFramePattern) -and (([int]$Matches[1] -gt 100) -or ([int]$Matches[1] -ge 8 -and [regex]::IsMatch($lastTitle, ''' + $diagnosticReceiptPattern + ''')) -or ($script:AllowEmptyDiagnosticCapture -and [int]$Matches[1] -ge 0 -and [regex]::IsMatch($lastTitle, ''' + $diagnosticReceiptPattern + '''))) -and [int]$Matches[2] -ge 240 -and [int]$Matches[3] -ge 180'
 if (-not $visualSource.Contains($readinessAnchor)) {
   throw "Crossing diagnostic readiness anchor was not found in windows-interaction-smoke-full.ps1."
 }
@@ -92,6 +99,7 @@ if ($Mode -eq "candidate") {
   do {
     $receiptMatch = @(Get-AppWindows $visualProcess.Id | Where-Object {
       $_.Title.StartsWith("黑洞任务|renderer=webgl2|frame=ready|") -and
+      [regex]::IsMatch($_.Title, $script:ReadyFramePattern) -and
       $_.Title -match 'effectiveSource=gpu-uniform-readback;effectiveExperimentId=[^;|]+;effectiveEnabled=[01];effectiveFilmDiskExposure=[0-9.]+;effectiveDiskOuter=[0-9.]+;crossingSource=gpu-uniform-readback;requestedCrossingOrder=[^;|]+;effectiveVisualCompare=[0-9.]+;effectiveCrossingOrder=[^;|]+'
     })
     if ($receiptMatch.Count -gt 0) {

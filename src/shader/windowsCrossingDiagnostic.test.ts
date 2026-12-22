@@ -32,6 +32,10 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(smoke).toContain("[regex]::IsMatch($lastTitle,");
     expect(smoke).not.toContain("$lastTitle -match ''' + $diagnosticReceiptPattern");
 
+    // A zero-count readback is evidence only after the scene texture is live.
+    expect(smoke).toContain("-sr1-e0-f36053;g1=");
+    expect(smoke).toContain("[regex]::IsMatch($_.Title, $script:ReadyFramePattern)");
+    expect(smoke).toContain("[regex]::IsMatch($lastTitle,");
     expect(diagnostic).toContain('visualAcceptance=$false');
     expect(diagnostic).toContain('third-valid-crossing-not-reached');
     expect(diagnostic).toContain('third-reached-but-emission-zero');
