@@ -191,12 +191,18 @@ jobs:
           path: output/windows-tasks/*.png
           if-no-files-found: warn
           retention-days: 14
+      - name: Stage the tested Windows executable and notices
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path output/standalone -Force | Out-Null
+          Copy-Item -LiteralPath src-tauri/target/release/blackhole-tasks.exe, THIRD_PARTY_NOTICES.md -Destination output/standalone
       - name: Upload tested unbundled Windows executable
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks' }}
         uses: actions/upload-artifact@v5
         with:
           name: blackhole-tasks-windows-exe-${{ github.run_number }}
-          path: src-tauri/target/release/blackhole-tasks.exe
+          path: output/standalone/*
           if-no-files-found: error
           retention-days: 14
       - name: Upload Windows visual artifact

@@ -119,6 +119,8 @@ describe("black-hole render profiles", () => {
     expect(FILM_COMPOSITOR_FRAGMENT).toContain("vec3 nearGlow = diffusion(");
     expect(FILM_COMPOSITOR_FRAGMENT).toContain("vec3 farGlow = diffusion(");
     expect(FILM_COMPOSITOR_FRAGMENT).toContain("composed / max(alpha,");
+    expect(FILM_COMPOSITOR_FRAGMENT).toContain("composed + backdrop * (1.0 - alpha)");
+    expect(rendererSource).toContain("gl.uniform1f(compositorUniforms.expanded, getExpanded())");
     expect(rendererSource).toContain("gl.LINEAR_MIPMAP_LINEAR");
     expect(rendererSource).toContain("gl.generateMipmap(gl.TEXTURE_2D);");
     expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("flareRing(");

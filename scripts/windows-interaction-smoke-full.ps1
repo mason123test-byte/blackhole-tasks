@@ -643,7 +643,11 @@ $visualDifferencePath = Join-Path $OutputDirectory "visual-difference.png"
 $visualMetricsPath = Join-Path $OutputDirectory "visual-comparison-metrics.txt"
 if ($TaskFlowOnly) {
   if ($CandidateOnly) { throw "TaskFlowOnly cannot capture a fixed comparison frame." }
-  "TASK_FLOW_START exeHash=$((Get-FileHash -LiteralPath $resolvedExePath -Algorithm SHA256).Hash)"
+  $image = [IO.File]::ReadAllBytes($resolvedExePath)
+  $pe = [BitConverter]::ToInt32($image, 0x3c)
+  $subsystem = [BitConverter]::ToUInt16($image, $pe + 24 + 68)
+  if ($subsystem -ne 2) { throw "Release executable must use the Windows GUI subsystem." }
+  "TASK_FLOW_START subsystem=GUI exeHash=$((Get-FileHash -LiteralPath $resolvedExePath -Algorithm SHA256).Hash)"
 } elseif ($CandidateOnly) {
   Capture-VisualComparisonFrame $resolvedExePath "candidate" $visualCandidatePath
 } else {
@@ -721,6 +725,8 @@ try {
     $bitmap.Dispose()
   }
 
+  $initialX = $orb.ClientBounds.Left
+  $initialY = $orb.ClientBounds.Top
   $orbCenterX = [int](($orb.ClientBounds.Left + $orb.ClientBounds.Right) / 2)
   $orbCenterY = [int](($orb.ClientBounds.Top + $orb.ClientBounds.Bottom) / 2)
   if (-not [BlackHoleWindowProbe]::ClickAt($orbCenterX, $orbCenterY)) {
@@ -801,6 +807,16 @@ try {
 
   Invoke-SceneCloseClick $expanded "persistence"
   $orb = Wait-SceneCompact $process.Id 300 230 10000
+  if ($TaskFlowOnly) {
+    Start-Sleep -Milliseconds 250
+    $orb = Wait-SceneCompact $process.Id 300 230 10000
+    $dx = $orb.ClientBounds.Left - $initialX
+    $dy = $orb.ClientBounds.Top - $initialY
+    if ([Math]::Abs($dx) -gt 1 -or [Math]::Abs($dy) -gt 1) {
+      throw "Collapsed window drifted by $dx,$dy after a constrained expansion."
+    }
+    "ANCHOR_RESTORED original=$initialX,$initialY dx=$dx dy=$dy"
+  }
   $orbCenterX = [int](($orb.ClientBounds.Left + $orb.ClientBounds.Right) / 2)
   $orbCenterY = [int](($orb.ClientBounds.Top + $orb.ClientBounds.Bottom) / 2)
   if (-not [BlackHoleWindowProbe]::ClickAt($orbCenterX, $orbCenterY)) {
@@ -824,7 +840,43 @@ try {
     throw "Failed to open the Q2 task editor at $q2TaskBodyX,$taskY."
   }
   Start-Sleep -Milliseconds 250
-  [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+  if ($TaskFlowOnly) {
+    # Edit notes and tags in the real editor and verify the returned SQLite data.
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}check-notes{TAB}review,REVIEW{ENTER}")
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+    do {
+      $snapshot = Get-SmokeTaskSnapshot
+      $row = $snapshot.tasks | Where-Object { $_.title -eq $smokeTaskTitle } | Select-Object -First 1
+      if ($row.description -eq "check-notes" -and @($row.tags).Count -eq 1 -and
+          $row.tags[0].name -ceq "review" -and $row.status -eq "done") { break }
+      if ([DateTime]::UtcNow -gt $deadline) { throw "Native note and tag edit failed." }
+      Start-Sleep -Milliseconds 150
+    } while ($true)
+    "NATIVE_EDIT_OK note=check-notes tags=1 status=done"
+    Start-Sleep -Milliseconds 450
+    if (-not [BlackHoleWindowProbe]::ClickAt($q2ContentLeft + 23, $taskY + 10)) {
+      throw "Could not restore the completed task."
+    }
+    $restored = Wait-SmokeTaskState $smokeTaskTitle $true "q2" "todo"
+    $row = $restored.tasks | Where-Object { $_.title -eq $smokeTaskTitle } | Select-Object -First 1
+    if ($null -ne $row.completedAt -or $row.progress -ne 0 -or $row.tags[0].name -cne "review") {
+      throw "Restored task retained stale completion state or lost its tag."
+    }
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait("^freview")
+    Start-Sleep -Milliseconds 550
+    Save-ScreenRegion (Join-Path $OutputDirectory "restored-tag-search.png") $expanded.ClientBounds 0
+    if (-not [BlackHoleWindowProbe]::ClickAt($q2TaskBodyX, $taskY)) {
+      throw "Failed to open the restored task under the tag filter."
+    }
+    Start-Sleep -Milliseconds 400
+    Save-ScreenRegion (Join-Path $OutputDirectory "editor.png") $expanded.ClientBounds 0
+    "NATIVE_RESTORE_OK progress=0 completedAt=null tag=review"
+    # The saved tag contributes a focusable remove button.
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{TAB}{ENTER}")
+  } else {
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}{TAB}{TAB}{ENTER}")
+  }
   Start-Sleep -Milliseconds 250
   [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
   Wait-SmokeTaskState $smokeTaskTitle $false | Out-Null

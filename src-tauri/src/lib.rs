@@ -234,6 +234,16 @@ fn map_window(error: tauri::Error) -> AppError {
 const COMPACT_SCENE_SIZE: (u32, u32) = (240, 180);
 const EXPANDED_SCENE_SIZE: (u32, u32) = (920, 700);
 
+// A clamped expansion near a work-area edge must not permanently move the orb.
+#[derive(Clone, Copy)]
+struct SavedAnchor {
+    compact: PhysicalPosition<i32>,
+    expanded: PhysicalPosition<i32>,
+}
+
+#[derive(Default)]
+struct SceneAnchor(std::sync::Mutex<Option<SavedAnchor>>);
+
 fn set_scene_expanded_inner(app: &tauri::AppHandle, expanded: bool, focus: bool) -> AppResult<()> {
     let window = app
         .get_webview_window("orb")
@@ -260,13 +270,33 @@ fn set_scene_expanded_inner(app: &tauri::AppHandle, expanded: bool, focus: bool)
     let center_y = position.y + current_size.height as i32 / 2;
     let max_x = area.position.x + area.size.width as i32 - target_size.width as i32;
     let max_y = area.position.y + area.size.height as i32 - target_size.height as i32;
-    let target_x = (center_x - target_size.width as i32 / 2).clamp(area.position.x, max_x);
-    let target_y = (center_y - target_size.height as i32 / 2).clamp(area.position.y, max_y);
+    let state = app.state::<SceneAnchor>();
+    let anchor = state.inner();
+    let saved = *anchor.0.lock().unwrap_or_else(|err| err.into_inner());
+    let compact_width = (COMPACT_SCENE_SIZE.0 as f64 * scale).round() as u32;
+    let was_compact = current_size.width <= compact_width + 4;
+    let centered = PhysicalPosition::new(
+        center_x - target_size.width as i32 / 2,
+        center_y - target_size.height as i32 / 2,
+    );
+    // A deliberate drag of the expanded window takes priority over the old anchor.
+    let desired = match saved {
+        Some(old) if !expanded && position == old.expanded => old.compact,
+        _ => centered,
+    };
+    let target_x = desired.x.clamp(area.position.x, max_x);
+    let target_y = desired.y.clamp(area.position.y, max_y);
+    let target = PhysicalPosition::new(target_x, target_y);
 
     window.set_size(target_size).map_err(map_window)?;
-    window
-        .set_position(PhysicalPosition::new(target_x, target_y))
-        .map_err(map_window)?;
+    window.set_position(target).map_err(map_window)?;
+    if !expanded || was_compact {
+        let next = expanded.then_some(SavedAnchor {
+            compact: position,
+            expanded: target,
+        });
+        *anchor.0.lock().unwrap_or_else(|err| err.into_inner()) = next;
+    }
     if focus {
         window.set_focus().map_err(map_window)?;
     }
@@ -585,6 +615,7 @@ pub fn run() {
     }
     let smoke_mode = smoke_diagnostics.is_some();
     let builder = tauri::Builder::default()
+        .manage(SceneAnchor::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("orb") {
                 let _ = window.show();

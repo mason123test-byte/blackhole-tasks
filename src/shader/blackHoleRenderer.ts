@@ -66,7 +66,8 @@ export function gpuDiagnosticFrameReceipt(pixels: Uint8Array, termination: boole
 export const FILM_COMPOSITOR_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
-uniform sampler2D u_frame_texture;
+uniform highp sampler2D u_frame_texture;
+uniform float u_expanded;
 uniform vec2 u_resolution;
 out vec4 outColor;
 
@@ -92,7 +93,12 @@ void main() {
   vec3 composed = base.rgb * 0.93 + mist * (1.0 - 0.77 * base.rgb);
   composed = mix(composed, vec3(dot(composed, vec3(0.35, 0.46, 0.19))), 0.095);
   float alpha = max(base.a, clamp(1.65 * max(composed.r,max(composed.g,composed.b)),0.0,1.0));
-  outColor = vec4(composed / max(alpha,0.0001),alpha);
+  // Resolve against the task window's #07090c surface before quantization.
+  // The floating orb alone needs transparent straight-alpha output.
+  vec3 backdrop = vec3(7.0, 9.0, 12.0) / 255.0;
+  outColor = u_expanded > 0.5
+    ? vec4(composed + backdrop * (1.0 - alpha), 1.0)
+    : vec4(composed / max(alpha, 0.0001), alpha);
 }
 `;
 
@@ -280,6 +286,7 @@ function startBlackHoleSession(
       encodeCrossingDiagnosticReceipt(effectiveCrossingDiagnostic),
     ].join(";");
     const compositorUniforms = {
+      expanded: gl.getUniformLocation(compositorProgram, "u_expanded"),
       resolution: gl.getUniformLocation(compositorProgram, "u_resolution"),
       frameTexture: gl.getUniformLocation(compositorProgram, "u_frame_texture"),
     };
@@ -557,6 +564,7 @@ function startBlackHoleSession(
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.enableVertexAttribArray(compositorPosition);
       gl.vertexAttribPointer(compositorPosition, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform1f(compositorUniforms.expanded, getExpanded());
       gl.uniform2f(compositorUniforms.resolution, canvas.width, canvas.height);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, outputTexture);
