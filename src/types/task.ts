@@ -31,6 +31,8 @@ export interface Task {
   tags: Tag[];
 }
 
+export type TaskPatch = Partial<Task> & { tagNames?: string[] };
+
 export interface TaskRelation {
   id: string;
   sourceTaskId: string;

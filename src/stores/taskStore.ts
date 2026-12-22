@@ -1,17 +1,15 @@
 import { create } from "zustand";
-import { backend } from "../services/backend";
-import type { CreateTaskInput, Task, TaskPositionUpdate, TaskRelation, TaskRelationType } from "../types/task";
+import { backend, commandError as message } from "../services/backend";
+import type { CreateTaskInput, Task, TaskPatch, TaskPositionUpdate, TaskRelation, TaskRelationType } from "../types/task";
 import { wouldCreateCycle } from "../utils/graph";
 
 interface TaskState {
   tasks: Task[]; relations: TaskRelation[]; selectedTaskIds: string[]; loading: boolean; error: string | null;
-  loadAll(): Promise<void>; createTask(input: CreateTaskInput): Promise<Task>; updateTask(id: string, patch: Partial<Task>): Promise<boolean>;
+  loadAll(): Promise<void>; createTask(input: CreateTaskInput): Promise<Task>; updateTask(id: string, patch: TaskPatch): Promise<boolean>;
   deleteTask(id: string): Promise<boolean>; completeTask(id: string): Promise<void>; moveTasks(updates: TaskPositionUpdate[]): Promise<void>;
   createRelation(source: string, target: string, type: TaskRelationType): Promise<void>; deleteRelation(id: string): Promise<void>;
   selectTask(id: string, append?: boolean): void; selectTasks(ids: string[]): void; clearSelection(): void;
 }
-
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 // Native commands may resolve out of order. Serialize writes for one task
 // while keeping unrelated quadrants responsive.

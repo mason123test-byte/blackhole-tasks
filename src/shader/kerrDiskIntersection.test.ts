@@ -15,6 +15,11 @@ describe("Kerr thin-disk crossing stability", () => {
     expect(shader).toContain("diskCrossingCount += 1;");
     expect(shader).toContain("texelFetch(u_hits");
   });
+  it("uses only constant output components on WebView2 / ANGLE", () => {
+    expect(shader).not.toContain("hitMap[");
+    expect(shader).not.toContain("pathMap[");
+    for (const lane of "xyzw") expect(shader).toContain(`hitMap.${lane} = packedHit;`);
+  });
   it("round-trips four independent packed hits, including azimuth wrapping", () => {
     for (const r of [4.2001, 9.26, 18.7, 34.999, 45]) for (const order of [0,1,2,3]) {
       for (const t of [-1.1, -0.00001, 0, 0.254, 0.99999, 2.3]) {

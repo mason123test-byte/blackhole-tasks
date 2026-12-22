@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppSettings } from "../types/settings";
 import { DEFAULT_SETTINGS } from "../types/settings";
-import type { CreateTaskInput, Tag, Task, TaskPositionUpdate, TaskRelation, TaskRelationType } from "../types/task";
+import type { CreateTaskInput, Tag, Task, TaskPatch, TaskPositionUpdate, TaskRelation, TaskRelationType } from "../types/task";
 import { quadrantOrigin, quadrantToFlags } from "../utils/quadrant";
 
 const STORAGE_KEY = "blackhole-tasks-browser-data";
@@ -15,6 +15,13 @@ const read = (): BrowserData => {
   catch { return emptyData(); }
 };
 const write = (data: BrowserData) => localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+
+export function commandError(error: unknown) {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") {
+    return error.message;
+  }
+  return String(error);
+}
 
 type CommandInvoker = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
@@ -69,12 +76,29 @@ export const backend = {
     if (!input.title.trim()) throw new Error("任务标题不能为空");
     const data = read(); const task = browserTask(input); data.tasks.push(task); write(data); return task;
   },
-  async updateTask(id: string, patch: Partial<Task>): Promise<Task> {
+  async updateTask(id: string, patch: TaskPatch): Promise<Task> {
     if (isTauri()) return invokeWhenReady("update_task", { id, patch });
     const data = read(); const index = data.tasks.findIndex((item) => item.id === id);
     if (index < 0) throw new Error("任务不存在");
-    const quadrant = patch.quadrant ?? data.tasks[index].quadrant;
-    data.tasks[index] = { ...data.tasks[index], ...patch, ...quadrantToFlags(quadrant), updatedAt: new Date().toISOString(), version: data.tasks[index].version + 1 };
+    const { tagNames, ...fields } = patch;
+    if (tagNames) {
+      const registry = new Map([...data.tags, ...(data.tasks[index].tags ?? [])]
+        .map((tag) => [tag.name.toLowerCase(), tag]));
+      const now = new Date().toISOString();
+      const assigned = new Map<string, Tag>();
+      for (const raw of tagNames) {
+        const name = raw.trim();
+        if (!name) throw new Error("标签名不能为空");
+        const key = name.toLowerCase();
+        const tag = registry.get(key) ?? { id: crypto.randomUUID(), name, createdAt: now, updatedAt: now };
+        registry.set(key, tag);
+        assigned.set(key, tag);
+      }
+      fields.tags = Array.from(assigned.values());
+      data.tags = Array.from(registry.values());
+    }
+    const quadrant = fields.quadrant ?? data.tasks[index].quadrant;
+    data.tasks[index] = { ...data.tasks[index], ...fields, ...quadrantToFlags(quadrant), updatedAt: new Date().toISOString(), version: data.tasks[index].version + 1 };
     write(data); return data.tasks[index];
   },
   async deleteTask(id: string) {

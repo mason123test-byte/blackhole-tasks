@@ -109,6 +109,9 @@ jobs:
       - name: Test Rust visual experiment validation
         if: ${{ steps.rust-changes.outputs.rust_changed == 'true' }}
         run: cargo test --manifest-path src-tauri/Cargo.toml validates_visual_experiment_environment_payload
+      - name: Exercise SQLite task lifecycle and rollback
+        if: ${{ steps.rust-changes.outputs.rust_changed == 'true' }}
+        run: cargo test --manifest-path src-tauri/Cargo.toml crud_and_cycle_validation
       - name: Record skipped duplicate Rust compile
         if: ${{ steps.rust-changes.outputs.rust_changed != 'true' }}
         shell: pwsh
@@ -172,6 +175,30 @@ jobs:
           ./scripts/windows-visual-experiment-preflight.ps1 `
             -ExePath "src-tauri/target/release/blackhole-tasks.exe" `
             -OutputDirectory "output/windows-visual"
+      - name: Check task flow in the running WebView2 window
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks' }}
+        shell: pwsh
+        run: |
+          ./scripts/windows-interaction-smoke-full.ps1 `
+            -ExePath "src-tauri/target/release/blackhole-tasks.exe" `
+            -OutputDirectory "output/windows-tasks" `
+            -TaskFlowOnly
+      - name: Upload native task evidence
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: blackhole-tasks-interaction-${{ github.run_number }}
+          path: output/windows-tasks/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload tested unbundled Windows executable
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks' }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: blackhole-tasks-windows-exe-${{ github.run_number }}
+          path: src-tauri/target/release/blackhole-tasks.exe
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Windows visual artifact
         if: always()
         uses: actions/upload-artifact@v5

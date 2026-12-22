@@ -2,7 +2,8 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$ExePath,
   [string]$OutputDirectory = "output/windows-smoke",
-  [switch]$CandidateOnly
+  [switch]$CandidateOnly,
+  [switch]$TaskFlowOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -280,6 +281,19 @@ function Wait-SceneCompact([int]$ProcessId, [int]$MaximumWidth = 300, [int]$Maxi
     Start-Sleep -Milliseconds 50
   } while ([DateTime]::UtcNow -lt $deadline)
   throw "Single scene did not return below ${MaximumWidth}x${MaximumHeight} with renderer=webgl2|frame=ready within ${TimeoutMilliseconds}ms; lastTitle='$lastTitle'."
+}
+
+function Wait-ExpandedTaskFrame([int]$ProcessId) {
+  $deadline = [DateTime]::UtcNow.AddSeconds(50)
+  do {
+    $scene = Wait-SceneSize $ProcessId 800 600 5000
+    if ($scene.Title -match 'renderer=webgl2\|frame=ready\|energy=(\d+)\|size=(\d+)x(\d+)\|diag=[^;]*-sr1-e0-f36053' -and
+        [int]$Matches[1] -gt 100 -and [int]$Matches[2] -ge 800 -and [int]$Matches[3] -ge 600) {
+      return
+    }
+    Start-Sleep -Milliseconds 100
+  } while ([DateTime]::UtcNow -lt $deadline)
+  throw "Missing expanded task frame before native input. Last title was $($scene.Title)"
 }
 
 function Ensure-WindowOnVirtualScreen([int]$ProcessId, $Window) {
@@ -627,7 +641,10 @@ $visualCandidatePath = Join-Path $OutputDirectory "visual-candidate.png"
 $visualSplitPath = Join-Path $OutputDirectory "visual-split.png"
 $visualDifferencePath = Join-Path $OutputDirectory "visual-difference.png"
 $visualMetricsPath = Join-Path $OutputDirectory "visual-comparison-metrics.txt"
-if ($CandidateOnly) {
+if ($TaskFlowOnly) {
+  if ($CandidateOnly) { throw "TaskFlowOnly cannot capture a fixed comparison frame." }
+  "TASK_FLOW_START exeHash=$((Get-FileHash -LiteralPath $resolvedExePath -Algorithm SHA256).Hash)"
+} elseif ($CandidateOnly) {
   Capture-VisualComparisonFrame $resolvedExePath "candidate" $visualCandidatePath
 } else {
   Capture-VisualComparisonFrame $resolvedExePath "baseline" $visualBaselinePath
@@ -716,6 +733,7 @@ try {
   "SCRIPT_CURSOR requested=$orbCenterX,$orbCenterY actual=$($actualCursor.X),$($actualCursor.Y)"
   $expanded = Wait-SceneSize $process.Id 800 600
   $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  Wait-ExpandedTaskFrame $process.Id
   Start-Sleep -Milliseconds 800
   $expandedWindows = @(Get-AppWindows $process.Id | Where-Object { $_.Title -eq "黑洞任务" -or $_.Title.StartsWith("黑洞任务|") })
   if ($expandedWindows.Count -ne 1) {
@@ -769,6 +787,9 @@ try {
   Wait-SmokeTaskState $smokeTaskTitle $true "q2" "todo" | Out-Null
   Start-Sleep -Milliseconds 200
   Save-DesktopScreenshot (Join-Path $OutputDirectory "04-task-dragged-q2.png")
+  if ($TaskFlowOnly) {
+    Save-ScreenRegion (Join-Path $OutputDirectory "task-in-q2.png") $expanded.ClientBounds 0
+  }
 
   $q2CheckX = $q2ContentLeft + 24
   if (-not [BlackHoleWindowProbe]::ClickAt($q2CheckX, $taskY)) {
@@ -787,6 +808,7 @@ try {
   }
   $expanded = Wait-SceneSize $process.Id 800 600 10000
   $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  Wait-ExpandedTaskFrame $process.Id
   Wait-SmokeTaskState $smokeTaskTitle $true "q2" "done" | Out-Null
   Start-Sleep -Milliseconds 200
   Save-DesktopScreenshot (Join-Path $OutputDirectory "06-task-persisted-after-reopen.png")
@@ -810,6 +832,11 @@ try {
   Save-DesktopScreenshot (Join-Path $OutputDirectory "07-task-deleted.png")
   "TASK_INTERACTION_OK title=$smokeTaskTitle created=q1/todo dragged=q2/todo completed=q2/done persisted=q2/done deleted=true"
 
+  if ($TaskFlowOnly) {
+    Save-ScreenRegion (Join-Path $OutputDirectory "after-delete.png") $expanded.ClientBounds 0
+    "TASK_FLOW_OK"
+    return
+  }
   Invoke-SceneCloseClick $expanded "initial"
   $orb = Wait-SceneCompact $process.Id 300 230 10000
 

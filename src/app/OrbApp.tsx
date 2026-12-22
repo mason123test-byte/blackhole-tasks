@@ -5,7 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { BlackHoleCanvas } from "../components/orb/BlackHoleCanvas";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useTaskStore } from "../stores/taskStore";
-import { backend } from "../services/backend";
+import { backend, commandError } from "../services/backend";
 import type { Quadrant, Task, TaskStatus } from "../types/task";
 import { quadrantLabels } from "../utils/quadrant";
 
@@ -34,7 +34,7 @@ const isQuadrant = (value: string | undefined): value is Quadrant =>
 
 // In-memory drafts survive switching quadrants and collapsing the window.
 // No draft is written to SQLite or to browser storage before submission.
-type Draft = { title: string; description: string };
+type Draft = { title: string; description: string; tagText?: string; removedTags?: string[] };
 const Drafts = createContext<{
   values: Record<string, Draft>;
   set: React.Dispatch<React.SetStateAction<Record<string, Draft>>>;
@@ -70,7 +70,7 @@ function InlineAdd({ quadrant, onDone }: { quadrant: Quadrant; onDone(): void })
       clear();
       onDone();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
+      setFailure(commandError(error));
     } finally {
       setSaving(false);
     }
@@ -96,16 +96,25 @@ function InlineAdd({ quadrant, onDone }: { quadrant: Quadrant; onDone(): void })
 function InlineTaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   const updateTask = useTaskStore((state) => state.updateTask);
   const deleteTask = useTaskStore((state) => state.deleteTask);
-  const { title, description, change, clear } = useDraft("edit-" + task.id, { title: task.title, description: task.description });
+  const { title, description, tagText = "", removedTags = [], change, clear } =
+    useDraft("edit-" + task.id, { title: task.title, description: task.description });
+  const keptTags = (task.tags ?? []).filter((tag) => !removedTags.includes(tag.id));
   const close = () => { clear(); onClose(); };
 
   const [busy, setBusy] = useState(false);
   const saveText = async () => {
     const cleanTitle = title.trim();
     if (!cleanTitle || busy) return;
-    if (cleanTitle === task.title && description === task.description) { close(); return; }
+    const extra = tagText.split(/[,，]/u).map((name) => name.trim()).filter(Boolean);
+    const tagChange = removedTags.length || extra.length
+      ? { tagNames: [...keptTags.map((tag) => tag.name), ...extra] }
+      : {};
+    if (cleanTitle === task.title && description === task.description && !tagChange.tagNames) {
+      close();
+      return;
+    }
     setBusy(true);
-    if (await updateTask(task.id, { title: cleanTitle, description })) close();
+    if (await updateTask(task.id, { title: cleanTitle, description, ...tagChange })) close();
     else setBusy(false);
   };
   const remove = async () => {
@@ -132,9 +141,17 @@ function InlineTaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
         value={title} onChange={(event) => change({ title: event.target.value })}/>
       <textarea aria-label="任务描述" placeholder="备注（可选）" rows={2} disabled={busy}
         value={description} onChange={(event) => change({ description: event.target.value })}/>
+      <div className="gravity-tags">
+        {keptTags.map((tag) => (
+          <button type="button" key={tag.id} disabled={busy} aria-label={`移除标签 ${tag.name}`}
+            onClick={() => change({ removedTags: [...removedTags, tag.id] })}>{tag.name} ×</button>
+        ))}
+        <input aria-label="任务标签" placeholder="添加标签，用逗号分隔" disabled={busy}
+          value={tagText} onChange={(event) => change({ tagText: event.target.value })}/>
+      </div>
       <div className="gravity-editor-actions">
-        <button type="button" disabled={busy || !title.trim()} onClick={() => void saveText()}>保存</button>
         <button type="button" disabled={busy} className="gravity-delete" onClick={() => void remove()}>删除</button>
+        <button type="button" disabled={busy || !title.trim()} className="gravity-save" onClick={() => void saveText()}>保存</button>
         <button type="button" disabled={busy} onClick={close}>取消</button>
       </div>
     </article>
@@ -187,6 +204,7 @@ function GravityTaskCard({
       <div className="gravity-card-body" title={task.description || task.title}>
         <strong>{task.title}</strong>
         {task.description && <span>{task.description}</span>}
+        {Boolean(task.tags?.length) && <span className="gravity-tag-names">{task.tags.map((tag) => "#" + tag.name).join("　")}</span>}
         {(task.status === "doing" || task.status === "blocked") && <span>{statusLabels[task.status]}</span>}
       </div>
     </article>

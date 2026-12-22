@@ -15,6 +15,36 @@ pub struct Database {
     pub data_dir: PathBuf,
 }
 
+// Keep list, single-task updates and exports on the same projection.
+// The composite primary key on task_tags starts with task_id.
+const TASK_QUERY: &str = "
+    SELECT id,title,description,status,important,urgent,quadrant,priority,progress,
+           canvas_x,canvas_y,width,height,parent_id,collapsed,start_at,due_at,
+           completed_at,archived_at,estimated_minutes,actual_minutes,created_at,updated_at,version,
+           (SELECT json_group_array(json_object(
+               'id', t.id, 'name', t.name, 'createdAt', t.created_at, 'updatedAt', t.updated_at
+           ))
+            FROM task_tags tt JOIN tags t ON t.id = tt.tag_id WHERE tt.task_id = tasks.id)
+    FROM tasks";
+
+fn attach_tag(conn: &Connection, id: &str, name: &str) -> AppResult<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::Validation("标签名不能为空".into()));
+    }
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO tags(id,name,created_at,updated_at) VALUES(?1,?2,?3,?3)
+         ON CONFLICT(name) DO NOTHING",
+        params![uuid::Uuid::new_v4().to_string(), name, now],
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO task_tags(task_id,tag_id) SELECT ?1,id FROM tags WHERE name=?2",
+        params![id, name],
+    )?;
+    Ok(())
+}
+
 fn quadrant_flags(value: &str) -> AppResult<(bool, bool)> {
     match value {
         "q1" => Ok((true, true)),
@@ -43,7 +73,7 @@ impl Database {
             .connection
             .lock()
             .map_err(|_| AppError::Database("数据库锁已损坏".into()))?;
-        let mut stmt=conn.prepare("SELECT id,title,description,status,important,urgent,quadrant,priority,progress,canvas_x,canvas_y,width,height,parent_id,collapsed,start_at,due_at,completed_at,archived_at,estimated_minutes,actual_minutes,created_at,updated_at,version FROM tasks ORDER BY created_at")?;
+        let mut stmt = conn.prepare(&format!("{TASK_QUERY} ORDER BY created_at"))?;
         let rows = stmt.query_map([], row_to_task)?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
@@ -52,7 +82,9 @@ impl Database {
             .connection
             .lock()
             .map_err(|_| AppError::Database("数据库锁已损坏".into()))?;
-        conn.query_row("SELECT id,title,description,status,important,urgent,quadrant,priority,progress,canvas_x,canvas_y,width,height,parent_id,collapsed,start_at,due_at,completed_at,archived_at,estimated_minutes,actual_minutes,created_at,updated_at,version FROM tasks WHERE id=?1",[id],row_to_task).optional()?.ok_or_else(||AppError::NotFound(format!("任务 {id}")))
+        conn.query_row(&format!("{TASK_QUERY} WHERE id=?1"), [id], row_to_task)
+            .optional()?
+            .ok_or_else(|| AppError::NotFound(format!("任务 {id}")))
     }
     pub fn create_task(&self, input: CreateTaskInput) -> AppResult<Task> {
         if input.title.trim().is_empty() {
@@ -132,11 +164,20 @@ impl Database {
         }
         task.updated_at = Utc::now().to_rfc3339();
         task.version += 1;
-        let conn = self
+        let mut conn = self
             .connection
             .lock()
             .map_err(|_| AppError::Database("数据库锁已损坏".into()))?;
-        conn.execute("UPDATE tasks SET title=?2,description=?3,status=?4,important=?5,urgent=?6,quadrant=?7,priority=?8,progress=?9,canvas_x=?10,canvas_y=?11,collapsed=?12,due_at=?13,updated_at=?14,version=?15,completed_at=CASE WHEN ?4='todo' THEN NULL ELSE completed_at END WHERE id=?1",params![id,task.title,task.description,task.status,task.important,task.urgent,task.quadrant,task.priority,task.progress,task.canvas_x,task.canvas_y,task.collapsed,task.due_at,task.updated_at,task.version])?;
+        let tx = conn.transaction()?;
+        tx.execute("UPDATE tasks SET title=?2,description=?3,status=?4,important=?5,urgent=?6,quadrant=?7,priority=?8,progress=?9,canvas_x=?10,canvas_y=?11,collapsed=?12,due_at=?13,updated_at=?14,version=?15,completed_at=CASE WHEN ?4='todo' THEN NULL ELSE completed_at END WHERE id=?1",params![id,task.title,task.description,task.status,task.important,task.urgent,task.quadrant,task.priority,task.progress,task.canvas_x,task.canvas_y,task.collapsed,task.due_at,task.updated_at,task.version])?;
+        if let Some(value) = object.get("tagNames") {
+            let names: Vec<String> = serde_json::from_value(value.clone())?;
+            tx.execute("DELETE FROM task_tags WHERE task_id=?1", [id])?;
+            for name in names {
+                attach_tag(&tx, id, &name)?;
+            }
+        }
+        tx.commit()?;
         drop(conn);
         self.get_task(id)
     }
@@ -480,6 +521,9 @@ impl Database {
             id_map.insert(task.id.clone(), new_id.clone());
             let (important, urgent) = quadrant_flags(&task.quadrant)?;
             tx.execute("INSERT INTO tasks(id,title,description,status,important,urgent,quadrant,priority,progress,canvas_x,canvas_y,width,height,parent_id,collapsed,start_at,due_at,completed_at,archived_at,estimated_minutes,actual_minutes,created_at,updated_at,version) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,NULL,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)",params![new_id,task.title,task.description,task.status,important,urgent,task.quadrant,task.priority.clamp(0,4),task.progress.clamp(0,100),task.canvas_x,task.canvas_y,task.width,task.height,task.collapsed,task.start_at,task.due_at,task.completed_at,task.archived_at,task.estimated_minutes,task.actual_minutes,task.created_at,task.updated_at,task.version])?;
+            for tag in &task.tags {
+                attach_tag(&tx, &new_id, &tag.name)?;
+            }
         }
         for relation in relations {
             let Some(source) = id_map.get(&relation.source_task_id) else {
@@ -526,7 +570,10 @@ fn row_to_task(r: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         created_at: r.get(21)?,
         updated_at: r.get(22)?,
         version: r.get(23)?,
-        tags: vec![],
+        tags: serde_json::from_str(&r.get::<_, String>(24)?).map_err(|err| {
+            let kind = rusqlite::types::Type::Text;
+            rusqlite::Error::FromSqlConversionFailure(24, kind, Box::new(err))
+        })?,
     })
 }
 fn prune_backups(dir: &Path, keep: usize) -> AppResult<()> {
@@ -578,7 +625,13 @@ mod tests {
                 parent_id: None,
             })
             .unwrap();
-        assert!(db.complete_task(&a.id).unwrap().completed_at.is_some());
+        let patch = serde_json::json!({"tagNames":["发布","PR","pr"]});
+        let tagged = db.update_task(&a.id, patch).unwrap();
+        assert_eq!(tagged.tags.len(), 2);
+        let snapshot = db.export_json().unwrap();
+        assert!(snapshot.contains("发布"));
+        assert_eq!(db.complete_task(&a.id).unwrap().tags.len(), 2);
+        assert!(db.get_task(&a.id).unwrap().completed_at.is_some());
         let restored = db
             .update_task(
                 &a.id,
@@ -588,6 +641,12 @@ mod tests {
         assert!(restored.completed_at.is_none());
         assert_eq!(restored.progress, 0);
         assert_eq!(restored.status, "todo");
+        assert_eq!(restored.tags.len(), 2);
+        let bad = serde_json::json!({"title":"invalid","tagNames":[false]});
+        assert!(db.update_task(&a.id, bad).is_err());
+        assert_eq!(db.get_task(&a.id).unwrap().title, "A");
+        let clear = serde_json::json!({"tagNames":[]});
+        assert!(db.update_task(&a.id, clear).unwrap().tags.is_empty());
         db.create_relation(CreateRelationInput {
             source_task_id: a.id.clone(),
             target_task_id: b.id.clone(),

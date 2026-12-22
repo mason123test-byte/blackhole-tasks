@@ -300,7 +300,12 @@ void main() {
       float diskRadius = interpolateStep(previousR, r, dr0, dr1, acceptedStepLength, crossing);
       if (diskRadius > DISK_INNER && diskRadius < experimentDiskOuter) {
         float diskPhi = interpolateStep(previousPhi, phi, dphi0, dphi1, acceptedStepLength, crossing);
-        hitMap[diskCrossingCount] = packHit(diskRadius, diskPhi, equatorOrder);
+        // ANGLE requires constant component selectors on fragment outputs.
+        uint packedHit = packHit(diskRadius, diskPhi, equatorOrder);
+        if (diskCrossingCount == 0) hitMap.x = packedHit;
+        else if (diskCrossingCount == 1) hitMap.y = packedHit;
+        else if (diskCrossingCount == 2) hitMap.z = packedHit;
+        else hitMap.w = packedHit;
         if (diskCrossingCount == 0) {
           float hitPathLength = pathLength + crossing * acceptedStepLength;
           float pathStretch = hitPathLength / max(OBSERVER_R - diskRadius, 1.0);

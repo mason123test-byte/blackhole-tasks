@@ -54,6 +54,44 @@ describe("single-window task workflow", () => {
     await waitFor(async () => expect(await backend.listTasks()).toHaveLength(0));
   });
 
+  it("persists, searches and removes tags after reloading saved tasks", async () => {
+    await add("发布版本");
+    fireEvent.click(screen.getByText("发布版本"));
+    fireEvent.change(screen.getByLabelText("任务标签"), { target: { value: "构建，PR,pr" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("发布版本");
+    cleanup();
+    useTaskStore.setState({ tasks: [], relations: [] });
+    render(<OrbApp/>);
+    const search = screen.getByLabelText("搜索任务");
+    fireEvent.change(search, { target: { value: "构建" } });
+    await screen.findByText("发布版本");
+    expect((await backend.listTasks())[0].tags).toHaveLength(2);
+    fireEvent.click(screen.getByText("发布版本"));
+    fireEvent.click(screen.getByRole("button", { name: "移除标签 构建" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByLabelText("任务标签")).toBeNull());
+    expect(screen.queryByText("发布版本")).toBeNull();
+    fireEvent.change(search, { target: { value: "pr" } });
+    expect(screen.getByText("发布版本")).toBeInTheDocument();
+    expect((await backend.listTasks())[0].tags.map((tag) => tag.name)).toEqual(["PR"]);
+  });
+
+  it("shows structured native errors and retries without dropping the draft", async () => {
+    await add("底稿");
+    fireEvent.click(screen.getByText("底稿"));
+    const input = screen.getByLabelText("任务标题");
+    fireEvent.change(input, { target: { value: "修订" } });
+    vi.spyOn(backend, "updateTask").mockRejectedValueOnce({ code: "DATABASE", message: "数据库正忙" });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("数据库正忙");
+    expect(input).toHaveValue("修订");
+    expect((await backend.listTasks())[0].title).toBe("底稿");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByText("修订");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("cancels interrupted drags and uses the actual release quadrant", async () => {
     await add("移动测试");
     const card = screen.getByText("移动测试").closest("article")!;

@@ -1034,6 +1034,20 @@ button.primary {
   outline: 1px solid #deb27f;
   outline-offset: -1px;
 }
+.gravity-app.is-expanded .gravity-card-body .gravity-tag-names { color: var(--accent); }
+.gravity-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.gravity-tags input { flex: 1 1 130px; }
+.gravity-tags button {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: #222933;
+  color: var(--accent);
+  font-size: 11px;
+}
 .gravity-app.is-expanded .gravity-editor-actions { justify-content: flex-end; }
 .gravity-app.is-expanded .gravity-editor-actions button,
 .gravity-app.is-expanded .gravity-add button {
@@ -1044,7 +1058,7 @@ button.primary {
   color: #d3d7de;
   font-size: 12px;
 }
-.gravity-app.is-expanded .gravity-editor-actions button:first-child,
+.gravity-app.is-expanded .gravity-editor-actions .gravity-save,
 .gravity-app.is-expanded .gravity-add button { background: #453421; color: #ffdbad; }
 .gravity-app.is-expanded .gravity-editor-actions .gravity-delete { order: -1; margin-right: auto; color: #ffa487; }
 .gravity-app.is-expanded button:disabled { opacity: .52; cursor: default; }
