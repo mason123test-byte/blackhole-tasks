@@ -16,7 +16,7 @@ describe("incidence-qualified direct-disk warm shelf", () => {
       "* (1.0 - smoothstep(0.78, 0.90, directPeak));",
     );
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
-      "diskColor *= mix(1.0, 0.38, shoulderSuppression);",
+      "diskColor *= mix(1.0, 0.93, shoulderSuppression);",
     );
   });
 
@@ -39,7 +39,7 @@ describe("incidence-qualified direct-disk warm shelf", () => {
   it("keeps geometry and forbidden screen-space paths unchanged", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float OBSERVER_THETA = 1.515;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float DISK_OUTER = 35.00;");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("#define N_STEPS 176");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("#define N_STEPS 320");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const int MAX_DISK_CROSSINGS = 4;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("screen.y <");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("fakeAnnulus");

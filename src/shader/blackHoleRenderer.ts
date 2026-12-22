@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
+  KERR_GEOMETRY_FRAGMENT,
   REFERENCE_BLACK_HOLE_FRAGMENT,
   REFERENCE_BLACK_HOLE_INFO,
   REFERENCE_BLACK_HOLE_VERTEX,
@@ -62,68 +63,38 @@ export function gpuDiagnosticFrameReceipt(pixels: Uint8Array, termination: boole
 }
 
 
-export const MIRROR_COMPOSITOR_FRAGMENT = `#version 300 es
+export const FILM_COMPOSITOR_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 uniform sampler2D u_frame_texture;
 uniform vec2 u_resolution;
 out vec4 outColor;
 
-vec4 flareSample(
-  float lod,
-  float whiteLow,
-  float whiteHigh,
-  float peakLow,
-  float peakHigh
-) {
-  vec4 sampleColor = textureLod(u_frame_texture, v_uv, lod);
-  float peak = max(sampleColor.r, max(sampleColor.g, sampleColor.b));
-  float whiteFloor = min(sampleColor.r, min(sampleColor.g, sampleColor.b));
-  float warmBalance = smoothstep(-0.015, 0.085, sampleColor.r - sampleColor.b);
-  float mask = sampleColor.a
-    * smoothstep(whiteLow, whiteHigh, whiteFloor)
-    * smoothstep(peakLow, peakHigh, peak)
-    * warmBalance;
-  return vec4(sampleColor.rgb * mask, mask);
+vec3 diffusion(float level) {
+  vec2 d = exp2(level) * 0.55 / u_resolution;
+  return (textureLod(u_frame_texture, v_uv + d, level).rgb
+        + textureLod(u_frame_texture, v_uv - d, level).rgb
+        + textureLod(u_frame_texture, v_uv + vec2(d.x,-d.y), level).rgb
+        + textureLod(u_frame_texture, v_uv + vec2(-d.x,d.y), level).rgb) * 0.25;
 }
-
 void main() {
   vec4 base = textureLod(u_frame_texture, v_uv, 0.0);
-  float basePeak = max(base.r, max(base.g, base.b));
-  float baseFloor = min(base.r, min(base.g, base.b));
-  float highlight = base.a
-    * smoothstep(0.34, 0.82, basePeak)
-    * smoothstep(0.14, 0.58, baseFloor);
-  float hotCore = base.a * smoothstep(0.66, 0.94, basePeak);
-  float softShoulder = base.a
-    * smoothstep(0.10, 0.42, basePeak)
-    * (1.0 - smoothstep(0.58, 0.82, basePeak));
-  float shadowProtect = base.a * (1.0 - smoothstep(0.012, 0.075, basePeak));
+  // Resolve subpixel filaments before the native window downsamples.
+  float lod = log2(max(u_resolution.y, 1.0) / 700.0);
+  float fineMix = mix(0.32, 0.12, smoothstep(200.0, 875.0, u_resolution.y));
+  base = mix(base, textureLod(u_frame_texture, v_uv, 1.0), fineMix);
   vec3 ivory = vec3(1.0, 0.945, 0.80);
   vec3 paleGold = vec3(1.0, 0.875, 0.68);
-  vec3 highlightTint = mix(ivory, paleGold, 0.20);
-
-  vec3 gradedBase = base.rgb * mix(1.0, 0.90, softShoulder);
-  gradedBase = mix(gradedBase, max(gradedBase, highlightTint * basePeak), highlight * 0.24);
-  gradedBase += highlightTint * hotCore * 0.055;
-
-  float availableLod = floor(log2(max(min(u_resolution.x, u_resolution.y), 1.0)));
-  vec4 nearGlow = flareSample(min(2.0, availableLod), 0.16, 0.42, 0.27, 0.66);
-  vec4 midGlow = flareSample(min(4.0, availableLod), 0.065, 0.23, 0.11, 0.40);
-  vec4 farGlow = flareSample(min(6.0, availableLod), 0.022, 0.10, 0.045, 0.20);
-  float flareCoreReject = 1.0 - 0.82 * smoothstep(0.56, 0.82, basePeak);
-  float veilingSupport = (1.0 - shadowProtect)
-    * flareCoreReject
-    * smoothstep(0.008, 0.135, nearGlow.a + midGlow.a * 0.76 + farGlow.a * 0.40);
-  vec3 nearWarm = mix(nearGlow.rgb, ivory * nearGlow.a, 0.38);
-  vec3 midWarm = mix(midGlow.rgb, highlightTint * midGlow.a, 0.48);
-  vec3 farWarm = mix(farGlow.rgb, ivory * farGlow.a, 0.56);
-  vec3 glow = (nearWarm * 0.23 + midWarm * 0.095 + farWarm * 0.030) * veilingSupport;
-  float glowAlpha = (nearGlow.a * 0.080 + midGlow.a * 0.034 + farGlow.a * 0.012) * veilingSupport;
-  vec3 composed = clamp(gradedBase + glow, 0.0, 1.0);
-  composed = mix(composed, base.rgb, shadowProtect);
-  outColor = vec4(composed, max(base.a, min(glowAlpha, 0.18)));
-}`;
+  vec3 nearGlow = diffusion(max(0.0, 2.1 + lod));
+  vec3 midGlow = diffusion(max(0.0, 4.2 + lod));
+  vec3 farGlow = diffusion(max(0.0, 5.8 + lod));
+  vec3 mist = (nearGlow * 0.29 + midGlow * 0.33 + farGlow * 0.35) * mix(paleGold, ivory, 0.76);
+  vec3 composed = base.rgb * 0.93 + mist * (1.0 - 0.77 * base.rgb);
+  composed = mix(composed, vec3(dot(composed, vec3(0.35, 0.46, 0.19))), 0.095);
+  float alpha = max(base.a, clamp(1.65 * max(composed.r,max(composed.g,composed.b)),0.0,1.0));
+  outColor = vec4(composed / max(alpha,0.0001),alpha);
+}
+`;
 
 function reportOrbFrame(renderer: "webgl2", energy: number, width: number, height: number, diagnostic = "") {
   const diagnosticSuffix = diagnostic ? `|diag=${diagnostic}` : "";
@@ -222,31 +193,25 @@ function startBlackHoleSession(
   };
 
   try {
-    const vertexShader = compile(gl.VERTEX_SHADER, REFERENCE_BLACK_HOLE_VERTEX);
-    const fragmentShader = compile(gl.FRAGMENT_SHADER, REFERENCE_BLACK_HOLE_FRAGMENT);
-    const program = gl.createProgram();
-    if (!program) throw new Error("无法创建黑洞渲染程序");
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    gl.deleteShader(vertexShader);
-    gl.deleteShader(fragmentShader);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(program) ?? "Shader 链接失败");
-    }
-
-    const compositorVertexShader = compile(gl.VERTEX_SHADER, REFERENCE_BLACK_HOLE_VERTEX);
-    const compositorFragmentShader = compile(gl.FRAGMENT_SHADER, MIRROR_COMPOSITOR_FRAGMENT);
-    const compositorProgram = gl.createProgram();
-    if (!compositorProgram) throw new Error("无法创建黑洞镜像合成程序");
-    gl.attachShader(compositorProgram, compositorVertexShader);
-    gl.attachShader(compositorProgram, compositorFragmentShader);
-    gl.linkProgram(compositorProgram);
-    gl.deleteShader(compositorVertexShader);
-    gl.deleteShader(compositorFragmentShader);
-    if (!gl.getProgramParameter(compositorProgram, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(compositorProgram) ?? "镜像合成 Shader 链接失败");
-    }
+    const createProgram = (fragment: string) => {
+      const vertexShader = compile(gl.VERTEX_SHADER, REFERENCE_BLACK_HOLE_VERTEX);
+      const fragmentShader = compile(gl.FRAGMENT_SHADER, fragment);
+      const linked = gl.createProgram();
+      if (!linked) throw new Error("无法创建黑洞渲染程序");
+      gl.attachShader(linked, vertexShader);
+      gl.attachShader(linked, fragmentShader);
+      gl.bindAttribLocation(linked, 0, "a_position");
+      gl.linkProgram(linked);
+      gl.deleteShader(vertexShader);
+      gl.deleteShader(fragmentShader);
+      if (!gl.getProgramParameter(linked, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(linked) ?? "Shader 链接失败");
+      }
+      return linked;
+    };
+    const geometryProgram = createProgram(KERR_GEOMETRY_FRAGMENT);
+    const program = createProgram(REFERENCE_BLACK_HOLE_FRAGMENT);
+    const compositorProgram = createProgram(FILM_COMPOSITOR_FRAGMENT);
 
     const buffer = gl.createBuffer();
     if (!buffer) throw new Error("无法创建黑洞顶点缓冲区");
@@ -256,10 +221,28 @@ function startBlackHoleSession(
     const compositorPosition = gl.getAttribLocation(compositorProgram, "a_position");
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    gl.useProgram(program);
 
+    // The immutable geometry and live transfer passes must use the same
+    // experiment. Validate both actual sets of linked uniforms.
+    gl.useProgram(geometryProgram);
+    const geometryResolution = gl.getUniformLocation(geometryProgram, "u_resolution");
+    const geometryExpanded = gl.getUniformLocation(geometryProgram, "u_expanded");
+    const geometryMode = gl.getUniformLocation(geometryProgram, "u_visual_compare");
+    const geometryEnabled = gl.getUniformLocation(geometryProgram, "u_visual_experiment_enabled");
+    const geometryOuter = gl.getUniformLocation(geometryProgram, "u_experiment_disk_outer");
+    gl.uniform1f(geometryMode, visualComparison.shaderMode);
+    gl.uniform1f(geometryEnabled, visualExperiment.enabled ? 1 : 0);
+    gl.uniform1f(geometryOuter, visualExperiment.diskOuter);
+    readCrossingDiagnosticUniformReceipt(gl, geometryProgram, geometryMode, crossingDiagnostic, visualComparison.shaderMode);
+    if (!geometryEnabled || !geometryOuter ||
+        gl.getUniform(geometryProgram, geometryEnabled) !== Number(visualExperiment.enabled) ||
+        gl.getUniform(geometryProgram, geometryOuter) !== Math.fround(visualExperiment.diskOuter)) {
+      throw new Error("Kerr 光线参数校验失败");
+    }
+    gl.useProgram(program);
+    gl.uniform1i(gl.getUniformLocation(program, "u_hits"), 2);
+    gl.uniform1i(gl.getUniformLocation(program, "u_paths"), 3);
     const uniforms = {
-      resolution: gl.getUniformLocation(program, "u_resolution"),
       time: gl.getUniformLocation(program, "u_time"),
       expanded: gl.getUniformLocation(program, "u_expanded"),
       sceneTexture: gl.getUniformLocation(program, "u_scene_texture"),
@@ -314,6 +297,33 @@ function startBlackHoleSession(
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
 
+    // Integer textures preserve each ordered intersection exactly as packed.
+    // Filtering a hit with the next ray would interpolate across the shadow.
+    const rayFramebuffer = gl.createFramebuffer();
+    const hitTexture = gl.createTexture();
+    const pathTexture = gl.createTexture();
+    if (!rayFramebuffer || !hitTexture || !pathTexture) throw new Error("无法创建 Kerr 光线缓存");
+    let rayMapDirty = true;
+    const resizeRayMap = (width: number, height: number) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rayFramebuffer);
+      const allocate = (texture: WebGLTexture, unit: number, attachment: number, format: number, type: number) => {
+        gl.activeTexture(unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA_INTEGER, type, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture, 0);
+      };
+      allocate(hitTexture, gl.TEXTURE2, gl.COLOR_ATTACHMENT0, gl.RGBA32UI, gl.UNSIGNED_INT);
+      allocate(pathTexture, gl.TEXTURE3, gl.COLOR_ATTACHMENT1, gl.RGBA16UI, gl.UNSIGNED_SHORT);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE0);
+      rayMapDirty = true;
+      return complete;
+    };
+
     const outputTexture = gl.createTexture();
     const outputFramebuffer = gl.createFramebuffer();
     if (!outputTexture || !outputFramebuffer) throw new Error("无法创建黑洞输出帧缓冲");
@@ -331,8 +341,8 @@ function startBlackHoleSession(
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
-    let outputWidth = 1;
-    let outputHeight = 1;
+    let outputWidth = 0;
+    let outputHeight = 0;
 
     canvas.dataset.renderer = "webgl2";
     canvas.dataset.model = BLACK_HOLE_RENDERER_INFO.model;
@@ -365,11 +375,9 @@ function startBlackHoleSession(
       const signature = buildSceneTextureSignature(snapshot);
       if (signature === sceneSignature) return;
       sceneSignature = signature;
+      sceneReady = false;
       const revision = ++sceneRevision;
-      if (!snapshot.expanded) {
-        sceneReady = false;
-        return;
-      }
+      if (!snapshot.expanded) return;
       void createSceneTextureBitmap(snapshot).then((bitmap) => {
         if (disposed || contextLost || failed || revision !== sceneRevision) {
           bitmap.close();
@@ -395,11 +403,15 @@ function startBlackHoleSession(
       });
     };
 
-    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { needsResize = true; });
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      needsResize = true;
+      if (!freezeAfterValidatedFrame || !rendererReady) schedule();
+    });
     resizeObserver?.observe(canvas);
 
+    let diagnosticCaptured = false;
     const schedule = () => {
-      if (freezeAfterValidatedFrame && rendererReady) return;
+      if (freezeAfterValidatedFrame && (rendererReady || diagnosticCaptured)) return;
       if (!disposed && !failed && !document.hidden && animationFrame === 0) {
         animationFrame = requestAnimationFrame(render);
       }
@@ -451,6 +463,11 @@ function startBlackHoleSession(
             schedule();
             return;
           }
+          if (!resizeRayMap(width, height)) {
+            failed = true;
+            options.onError?.("显卡无法分配黑洞光线缓存，请降低渲染质量。");
+            return;
+          }
           outputWidth = width;
           outputHeight = height;
           resizedFrame = true;
@@ -462,19 +479,26 @@ function startBlackHoleSession(
         needsResize = false;
       }
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.enableVertexAttribArray(position);
-      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform2f(uniforms.resolution, canvas.width, canvas.height);
-      gl.uniform1f(uniforms.time, visualComparison.fixedTime ?? (now - startedAt) / 1000);
       refreshSceneTexture();
       // Image.decode and the GPU upload finish asynchronously. In fixed-time
       // captures let the upload callback schedule the first measurable frame.
       // An interim sr0 frame has zero energy even if the final disk is bright.
       if (freezeAfterValidatedFrame && getExpanded() >= 0.5 && !sceneReady) return;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      if (rayMapDirty) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, rayFramebuffer);
+        gl.useProgram(geometryProgram);
+        gl.uniform2f(geometryResolution, canvas.width, canvas.height);
+        gl.uniform1f(geometryExpanded, getExpanded());
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        rayMapDirty = false;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
+      gl.useProgram(program);
+      gl.uniform1f(uniforms.time, visualComparison.fixedTime ?? (now - startedAt) / 1000);
       gl.uniform1f(uniforms.expanded, getExpanded());
       gl.uniform1f(uniforms.sceneReady, sceneReady ? 1 : 0);
       gl.clearColor(0, 0, 0, 0);
@@ -518,8 +542,13 @@ function startBlackHoleSession(
           rgbContributionPixels: validatedEnergy,
           alphaPixels: alphaEnergy,
         });
+        // A measured zero is a valid diagnostic observation. It must never
+        // count as a successful production image or trigger 120 identical draws.
+        diagnosticCaptured = crossingDiagnostic !== "normal" && expandedSceneReady &&
+          glError === gl.NO_ERROR && framebufferStatus === gl.FRAMEBUFFER_COMPLETE;
         rendererReady = crossingDiagnosticReady ||
-          (visualComparison.crossingOrder === "normal" && validatedEnergy > 100);
+          (visualComparison.crossingOrder === "normal" && validatedEnergy > 100 &&
+            glError === gl.NO_ERROR && framebufferStatus === gl.FRAMEBUFFER_COMPLETE);
       }
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -593,6 +622,10 @@ function startBlackHoleSession(
       canvas.removeEventListener("webglcontextlost", onContextLost);
       sceneRevision += 1;
       gl.deleteBuffer(buffer);
+      gl.deleteFramebuffer(rayFramebuffer);
+      gl.deleteTexture(hitTexture);
+      gl.deleteTexture(pathTexture);
+      gl.deleteProgram(geometryProgram);
       gl.deleteFramebuffer(outputFramebuffer);
       gl.deleteTexture(outputTexture);
       gl.deleteTexture(sceneTexture);

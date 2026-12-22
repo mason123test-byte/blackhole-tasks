@@ -136,7 +136,7 @@ impl Database {
             .connection
             .lock()
             .map_err(|_| AppError::Database("数据库锁已损坏".into()))?;
-        conn.execute("UPDATE tasks SET title=?2,description=?3,status=?4,important=?5,urgent=?6,quadrant=?7,priority=?8,progress=?9,canvas_x=?10,canvas_y=?11,collapsed=?12,due_at=?13,updated_at=?14,version=?15 WHERE id=?1",params![id,task.title,task.description,task.status,task.important,task.urgent,task.quadrant,task.priority,task.progress,task.canvas_x,task.canvas_y,task.collapsed,task.due_at,task.updated_at,task.version])?;
+        conn.execute("UPDATE tasks SET title=?2,description=?3,status=?4,important=?5,urgent=?6,quadrant=?7,priority=?8,progress=?9,canvas_x=?10,canvas_y=?11,collapsed=?12,due_at=?13,updated_at=?14,version=?15,completed_at=CASE WHEN ?4='todo' THEN NULL ELSE completed_at END WHERE id=?1",params![id,task.title,task.description,task.status,task.important,task.urgent,task.quadrant,task.priority,task.progress,task.canvas_x,task.canvas_y,task.collapsed,task.due_at,task.updated_at,task.version])?;
         drop(conn);
         self.get_task(id)
     }
@@ -578,6 +578,16 @@ mod tests {
                 parent_id: None,
             })
             .unwrap();
+        assert!(db.complete_task(&a.id).unwrap().completed_at.is_some());
+        let restored = db
+            .update_task(
+                &a.id,
+                serde_json::json!({"status":"todo","progress":0,"completedAt":null}),
+            )
+            .unwrap();
+        assert!(restored.completed_at.is_none());
+        assert_eq!(restored.progress, 0);
+        assert_eq!(restored.status, "todo");
         db.create_relation(CreateRelationInput {
             source_task_id: a.id.clone(),
             target_task_id: b.id.clone(),

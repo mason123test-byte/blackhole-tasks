@@ -16,7 +16,7 @@ describe("native task drag release fallback", () => {
       "const releaseTarget = isQuadrant(releaseValue) ? releaseValue : null;",
     );
     expect(orbAppSource).toContain("const active = session.active || releaseDistance >= 6;");
-    expect(orbAppSource).toContain("const target = session.target ?? releaseTarget;");
+    expect(orbAppSource).toContain("const target = releaseTarget;");
     expect(orbAppSource).toContain("if (!active) return;");
     expect(orbAppSource).toContain("if (target && target !== session.task.quadrant) {");
     expect(orbAppSource).toContain("void updateTask(session.task.id, { quadrant: target });");

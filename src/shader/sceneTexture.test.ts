@@ -21,7 +21,7 @@ describe("scene texture snapshot", () => {
     expect(source).toContain('colorSpaceConversion: "none"');
   });
 
-  it("renders all quadrant guides and escaped non-editing task text", () => {
+  it("keeps task names in escaped metadata without drawing duplicate task rows", () => {
     const svg = buildSceneTextureSvg(snapshot);
 
     expect(svg).toContain("A &lt; B &amp; &quot;C&quot;");
@@ -37,17 +37,13 @@ describe("scene texture snapshot", () => {
     expect(buildSceneTextureSignature({ ...snapshot })).toBe(signature);
   });
 
-  it("adds a transparent, high-contrast terminal field for visible gravitational lensing", () => {
+  it("feeds a stable sparse sky to escaped rays, with no terminal text behind the DOM", () => {
     const svg = buildSceneTextureSvg(snapshot);
-
-    expect(svg).toContain('data-lens-field="terminal-guides"');
-    expect(svg.match(/gravity\.field\//g)).toHaveLength(18);
-    expect(svg).toContain("q1:1 q2:0 q3:0 q4:0");
-    expect(svg).toContain("schwarzschild.trace/00");
-    expect(svg).toContain("lens.map escaped-ray:17");
-    expect(svg).toContain("task.orbit pointer-events/dom");
-    expect(svg).toContain('fill-opacity=".42"');
-    expect(svg).not.toContain('fill="#020508"');
-    expect(buildSceneTextureSvg({ ...snapshot, expanded: false })).not.toContain("gravity.field/");
+    expect(svg).toBe(buildSceneTextureSvg(snapshot));
+    expect(svg).toContain('data-lens-field="stars"');
+    expect(svg).not.toContain("<text");
+    expect(svg).not.toContain("schwarzschild.trace");
+    expect(svg.match(/<circle /g)?.length).toBeGreaterThan(300);
+    expect(buildSceneTextureSvg({ ...snapshot, expanded: false })).not.toContain("<circle ");
   });
 });

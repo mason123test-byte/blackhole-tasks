@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -32,17 +32,45 @@ interface TaskDragSession {
 const isQuadrant = (value: string | undefined): value is Quadrant =>
   value !== undefined && QUADRANTS.includes(value as Quadrant);
 
+// In-memory drafts survive switching quadrants and collapsing the window.
+// No draft is written to SQLite or to browser storage before submission.
+type Draft = { title: string; description: string };
+const Drafts = createContext<{
+  values: Record<string, Draft>;
+  set: React.Dispatch<React.SetStateAction<Record<string, Draft>>>;
+} | null>(null);
+
+function useDraft(key: string, initial: Draft) {
+  const context = useContext(Drafts);
+  if (!context) throw new Error("缺少任务草稿上下文");
+  const value = context.values[key] ?? initial;
+  const change = (patch: Partial<Draft>) => context.set((prev) => ({
+    ...prev, [key]: { ...(prev[key] ?? initial), ...patch },
+  }));
+  const clear = () => context.set((prev) => {
+    const next = { ...prev };
+    delete next[key];
+    return next;
+  });
+  return { ...value, change, clear };
+}
+
 function InlineAdd({ quadrant, onDone }: { quadrant: Quadrant; onDone(): void }) {
   const createTask = useTaskStore((state) => state.createTask);
-  const [title, setTitle] = useState("");
+  const { title, change, clear } = useDraft("new-" + quadrant, { title: "", description: "" });
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
 
   const submit = async () => {
     if (!title.trim() || saving) return;
     setSaving(true);
     try {
-      onDone();
+      setFailure("");
       await createTask({ title: title.trim(), quadrant });
+      clear();
+      onDone();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
     }
@@ -54,11 +82,13 @@ function InlineAdd({ quadrant, onDone }: { quadrant: Quadrant; onDone(): void })
         autoFocus
         aria-label={`${quadrantLabels[quadrant]}新增任务`}
         placeholder="输入任务，Enter 保存"
+        disabled={saving}
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Escape") onDone(); }}
+        onChange={(event) => change({ title: event.target.value })}
+        onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { clear(); onDone(); } }}
       />
-      <button type="submit" disabled={saving || !title.trim()}>{saving ? "…" : "↵"}</button>
+      <button type="submit" aria-label="保存新增任务" disabled={saving || !title.trim()}>{saving ? "…" : "↵"}</button>
+      {failure && <span role="alert" className="gravity-inline-error">{failure}</span>}
     </form>
   );
 }
@@ -66,47 +96,46 @@ function InlineAdd({ quadrant, onDone }: { quadrant: Quadrant; onDone(): void })
 function InlineTaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   const updateTask = useTaskStore((state) => state.updateTask);
   const deleteTask = useTaskStore((state) => state.deleteTask);
-  const [title, setTitle] = useState(task.title);
-  const [description, setDescription] = useState(task.description);
+  const { title, description, change, clear } = useDraft("edit-" + task.id, { title: task.title, description: task.description });
+  const close = () => { clear(); onClose(); };
 
-  const saveText = () => {
+  const [busy, setBusy] = useState(false);
+  const saveText = async () => {
     const cleanTitle = title.trim();
-    if (cleanTitle && (cleanTitle !== task.title || description !== task.description)) {
-      void updateTask(task.id, { title: cleanTitle, description });
-    }
+    if (!cleanTitle || busy) return;
+    if (cleanTitle === task.title && description === task.description) { close(); return; }
+    setBusy(true);
+    if (await updateTask(task.id, { title: cleanTitle, description })) close();
+    else setBusy(false);
+  };
+  const remove = async () => {
+    if (busy || !window.confirm(`确定删除“${task.title}”吗？`)) return;
+    setBusy(true);
+    if (await deleteTask(task.id)) close();
+    else setBusy(false);
   };
 
   return (
-    <article className="gravity-card gravity-card-editing" aria-label={`编辑 ${task.title}`}>
-      <input
-        autoFocus
-        className="gravity-title-input"
-        aria-label="任务标题"
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        onBlur={saveText}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") { saveText(); onClose(); }
-          if (event.key === "Escape") onClose();
-        }}
-      />
-      <textarea
-        aria-label="任务描述"
-        placeholder="备注（可选）"
-        rows={2}
-        value={description}
-        onChange={(event) => setDescription(event.target.value)}
-        onBlur={saveText}
-      />
+    <article
+      className="gravity-card gravity-card-editing"
+      aria-label={`编辑 ${task.title}`}
+      onKeyDown={(event) => {
+        if (busy || event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") { event.stopPropagation(); close(); }
+        if (event.key === "Enter" && (event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          void saveText();
+        }
+      }}
+    >
+      <input autoFocus className="gravity-title-input" aria-label="任务标题" disabled={busy}
+        value={title} onChange={(event) => change({ title: event.target.value })}/>
+      <textarea aria-label="任务描述" placeholder="备注（可选）" rows={2} disabled={busy}
+        value={description} onChange={(event) => change({ description: event.target.value })}/>
       <div className="gravity-editor-actions">
-        <button type="button" onClick={() => { saveText(); onClose(); }}>保存</button>
-        <button
-          type="button"
-          className="gravity-delete"
-          onClick={() => {
-            if (window.confirm(`确定删除“${task.title}”吗？`)) void deleteTask(task.id).then(onClose);
-          }}
-        >删除</button>
+        <button type="button" disabled={busy || !title.trim()} onClick={() => void saveText()}>保存</button>
+        <button type="button" disabled={busy} className="gravity-delete" onClick={() => void remove()}>删除</button>
+        <button type="button" disabled={busy} onClick={close}>取消</button>
       </div>
     </article>
   );
@@ -130,6 +159,11 @@ function GravityTaskCard({
   onMouseDown(event: React.MouseEvent<HTMLElement>, task: Task): void;
 }) {
   const completeTask = useTaskStore((state) => state.completeTask);
+  const updateTask = useTaskStore((state) => state.updateTask);
+  const done = task.status === "done";
+  const toggle = () => done
+    ? updateTask(task.id, { status: "todo", progress: 0, completedAt: null })
+    : completeTask(task.id);
   return (
     <article
       className={`gravity-card status-${task.status}${dragging ? " is-dragging" : ""}`}
@@ -139,20 +173,21 @@ function GravityTaskCard({
       onPointerDown={(event) => onPointerDown(event, task)}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
       onMouseDown={(event) => onMouseDown(event, task)}
       onClick={(event) => { if (!(event.target as HTMLElement).closest("button")) onEdit(); }}
-      onKeyDown={(event) => { if (event.key === "Enter") onEdit(); }}
+      onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === "Enter") onEdit(); }}
     >
       <button
         type="button"
         className="gravity-check"
-        aria-label={`完成 ${task.title}`}
-        onClick={(event) => { event.stopPropagation(); void completeTask(task.id); }}
+        aria-pressed={done}
+        aria-label={`${done ? "恢复" : "完成"} ${task.title}`}
+        onClick={(event) => { event.stopPropagation(); void toggle(); }}
       >{task.status === "done" ? "✓" : ""}</button>
-      <div className="gravity-card-body">
+      <div className="gravity-card-body" title={task.description || task.title}>
         <strong>{task.title}</strong>
-        <span>{task.status === "todo" ? "拖动到其他象限" : statusLabels[task.status]}</span>
+        {task.description && <span>{task.description}</span>}
+        {(task.status === "doing" || task.status === "blocked") && <span>{statusLabels[task.status]}</span>}
       </div>
     </article>
   );
@@ -194,8 +229,8 @@ function QuadrantZone({
       aria-label={`${quadrant.toUpperCase()} ${quadrantLabels[quadrant]}`}
     >
       <header>
-        <span><b>{quadrant}</b><em>{quadrantLabels[quadrant]}</em></span>
-        <button type="button" aria-label={`在 ${quadrant.toUpperCase()} 新增任务`} onClick={onAdd}>+ task</button>
+        <span><b>{quadrant.toUpperCase()}</b><em>{quadrantLabels[quadrant]}</em><small>{tasks.length}</small></span>
+        <button type="button" aria-label={`在 ${quadrant.toUpperCase()} 新增任务`} onClick={onAdd} title="新增任务">＋</button>
       </header>
       <div className="gravity-task-list">
         {adding && <InlineAdd quadrant={quadrant} onDone={onAddDone}/>}
@@ -229,6 +264,15 @@ export function OrbApp() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addingQuadrant, setAddingQuadrant] = useState<Quadrant | null>(null);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"全部" | "未完成" | "已完成">("全部");
+  const search = useRef<HTMLInputElement>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const beginAdd = useCallback((quadrant: Quadrant) => {
+    setEditingId(null);
+    setQuery("");
+    setFilter("全部");
+    setAddingQuadrant(quadrant);
+  }, []);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [taskDrag, setTaskDrag] = useState<TaskDragSession | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
@@ -248,11 +292,24 @@ export function OrbApp() {
       listen("scene:quick-add", () => {
         sessionStorage.setItem("blackhole-scene-expanded", "1");
         setExpanded(true);
-        setAddingQuadrant("q1");
+        beginAdd("q1");
       }),
     ];
     return () => { cleanups.forEach((cleanup) => void cleanup.then((fn) => fn())); };
-  }, []);
+  }, [beginAdd]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const focusSearch = (event: KeyboardEvent) => {
+      if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      }
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, [expanded]);
 
   const setSceneExpanded = async (next: boolean) => {
     sessionStorage.setItem("blackhole-scene-expanded", next ? "1" : "0");
@@ -261,15 +318,21 @@ export function OrbApp() {
     // stall behind a multi-second expanded Kerr frame on WebView2.
     flushSync(() => {
       setExpanded(next);
-      if (!next) { setEditingId(null); setAddingQuadrant(null); }
     });
     await backend.window("set_scene_expanded", { expanded: next });
   };
 
   const visibleTasks = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
-    return tasks.filter((task) => task.status !== "archived" && (!normalized || `${task.title} ${task.description}`.toLocaleLowerCase().includes(normalized)));
-  }, [query, tasks]);
+    return tasks.filter((task) => {
+      if (task.status === "archived") return false;
+      if (task.id === editingId) return true;
+      if (filter === "已完成" && task.status !== "done") return false;
+      if (filter === "未完成" && task.status === "done") return false;
+      return !normalized || [task.title, task.description, ...(task.tags ?? []).map((tag) => tag.name)]
+        .some((value) => value.toLocaleLowerCase().includes(normalized));
+    });
+  }, [query, tasks, filter, editingId]);
 
   const startTaskDrag = (event: React.PointerEvent<HTMLElement>, task: Task) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest("button,input,textarea")) return;
@@ -355,7 +418,7 @@ export function OrbApp() {
     const releaseValue = releaseZone?.dataset.quadrant;
     const releaseTarget = isQuadrant(releaseValue) ? releaseValue : null;
     const active = session.active || releaseDistance >= 6;
-    const target = session.target ?? releaseTarget;
+    const target = releaseTarget;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     taskDragRef.current = null;
     setTaskDrag(null);
@@ -374,7 +437,7 @@ export function OrbApp() {
     const releaseValue = releaseZone?.dataset.quadrant;
     const releaseTarget = isQuadrant(releaseValue) ? releaseValue : null;
     const active = session.active || releaseDistance >= 6;
-    const target = session.target ?? releaseTarget;
+    const target = releaseTarget;
     taskDragRef.current = null;
     setTaskDrag(null);
     if (!active) return;
@@ -385,14 +448,14 @@ export function OrbApp() {
   };
 
   const editTask = (id: string | null) => {
-    if (performance.now() < suppressEditUntil.current) return;
+    if (id && performance.now() < suppressEditUntil.current) return;
     setAddingQuadrant(null);
     setEditingId(id);
   };
 
   const startMove = (event: React.PointerEvent) => {
     const target = event.target as HTMLElement;
-    const blockedControl = target.closest("input,textarea,select,.gravity-quadrant")
+    const blockedControl = target.closest("input,textarea,select,.gravity-quadrant,.gravity-toolbar")
       || (target.closest("button") && !target.closest(".gravity-core-button"));
     if (event.button !== 0 || blockedControl) return;
     down.current = { x: event.screenX, y: event.screenY };
@@ -423,8 +486,9 @@ export function OrbApp() {
         if (taskDragRef.current) endTaskDrag(event);
         down.current = null;
       }}
-      onPointerCancel={(event) => {
-        if (taskDragRef.current) endTaskDrag(event);
+      onPointerCancel={() => {
+        taskDragRef.current = null;
+        setTaskDrag(null);
         down.current = null;
       }}
       onMouseMove={(event) => {
@@ -456,33 +520,45 @@ export function OrbApp() {
 
       {expanded && !renderError && (
         <>
-          <div className="gravity-axis gravity-axis-x" aria-hidden="true"/>
-          <div className="gravity-axis gravity-axis-y" aria-hidden="true"/>
           <header className="gravity-toolbar">
-            <label><span aria-hidden="true">$</span><input aria-label="搜索任务" placeholder="filter tasks" value={query} onChange={(event) => setQuery(event.target.value)}/></label>
-            <span className="gravity-count">{String(visibleTasks.length).padStart(2, "0")}</span>
-            <button type="button" onClick={() => void setSceneExpanded(false)}>close</button>
+            <label>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>
+              </svg>
+              <input ref={search} type="search" aria-label="搜索任务" placeholder="搜索任务、备注或标签"
+                value={query} onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Escape") setQuery(""); }}/>
+            </label>
+            <div role="group" aria-label="按完成状态筛选">
+              {(["全部", "未完成", "已完成"] as const).map((item) => (
+                <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>
+              ))}
+            </div>
+            <button type="button" className="gravity-collapse" aria-label="收起任务空间" title="收起任务空间"
+              onClick={() => void setSceneExpanded(false)}>收起</button>
           </header>
-          <div className="gravity-quadrants">
-            {QUADRANTS.map((quadrant) => (
-              <QuadrantZone
-                key={quadrant}
-                quadrant={quadrant}
-                tasks={visibleTasks.filter((task) => task.quadrant === quadrant)}
-                adding={addingQuadrant === quadrant}
-                editingId={editingId}
-                onAdd={() => { setEditingId(null); setAddingQuadrant(quadrant); }}
-                onAddDone={() => setAddingQuadrant(null)}
-                onEdit={editTask}
-                dropTarget={Boolean(taskDrag?.active && taskDrag.target === quadrant)}
-                draggingId={taskDrag?.active ? taskDrag.task.id : null}
-                onTaskPointerDown={startTaskDrag}
-                onTaskPointerMove={moveTaskDrag}
-                onTaskPointerEnd={endTaskDrag}
-                onTaskMouseDown={startTaskMouseDrag}
-              />
-            ))}
-          </div>
+          <Drafts.Provider value={{ values: drafts, set: setDrafts }}>
+            <div className="gravity-quadrants">
+              {QUADRANTS.map((quadrant) => (
+                <QuadrantZone
+                  key={quadrant}
+                  quadrant={quadrant}
+                  tasks={visibleTasks.filter((task) => task.quadrant === quadrant)}
+                  adding={addingQuadrant === quadrant}
+                  editingId={editingId}
+                  onAdd={() => beginAdd(quadrant)}
+                  onAddDone={() => setAddingQuadrant((active) => active === quadrant ? null : active)}
+                  onEdit={editTask}
+                  dropTarget={Boolean(taskDrag?.active && taskDrag.target === quadrant)}
+                  draggingId={taskDrag?.active ? taskDrag.task.id : null}
+                  onTaskPointerDown={startTaskDrag}
+                  onTaskPointerMove={moveTaskDrag}
+                  onTaskPointerEnd={endTaskDrag}
+                  onTaskMouseDown={startTaskMouseDrag}
+                />
+              ))}
+            </div>
+          </Drafts.Provider>
           {taskDrag?.active && (
             <div
               className="gravity-drag-ghost"
@@ -490,9 +566,14 @@ export function OrbApp() {
               style={{ left: taskDrag.x, top: taskDrag.y }}
             ><span>›</span>{taskDrag.task.title}</div>
           )}
-          <div className="gravity-center-control" aria-hidden="true">
-            <span>BLACKHOLE</span><small>drag task → quadrant</small>
-          </div>
+          <div className="gravity-center-control" aria-hidden="true"/>
+          <footer className="gravity-hint" aria-live="polite">
+            {query.trim() && !visibleTasks.length ? "没有匹配的任务" : taskDrag?.active
+              ? (taskDrag.target ? `松开放到「${quadrantLabels[taskDrag.target]}」` : "松开取消移动")
+              : editingId ? "Ctrl + Enter 保存　·　Esc 取消"
+              : addingQuadrant ? "Enter 保存　·　Esc 取消"
+              : "点击任务编辑　·　拖动任务切换象限　·　Ctrl + F 搜索"}
+          </footer>
           {error && <div className="gravity-data-error" role="alert">{error}</div>}
         </>
       )}

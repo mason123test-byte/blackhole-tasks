@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BLACK_HOLE_RENDERER_INFO,
-  MIRROR_COMPOSITOR_FRAGMENT,
+  FILM_COMPOSITOR_FRAGMENT,
   getRenderProfile,
   getRenderSize,
 } from "./blackHoleRenderer";
@@ -38,7 +38,7 @@ describe("black-hole render profiles", () => {
   it("uses the published-geometry Kerr Gargantua WebGL renderer with error-controlled stepping", () => {
     expect(BLACK_HOLE_RENDERER_INFO).toMatchObject({
       model: "interstellar-gargantua-kerr-geodesic",
-      integrationSteps: 176,
+      integrationSteps: 320,
       tracePadding: 3,
       starGain: 0,
       sceneInput: "svg-gpu-texture",
@@ -104,34 +104,27 @@ describe("black-hole render profiles", () => {
     expect(blackHoleCanvasSource).toContain("return stopRenderer;");
   });
 
-  it("rejects flare energy from the direct bright core while preserving the stronger outer veil", () => {
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain("vec3 ivory = vec3(1.0, 0.945, 0.80);");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain("vec3 paleGold = vec3(1.0, 0.875, 0.68);");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "float shadowProtect = base.a * (1.0 - smoothstep(0.012, 0.075, basePeak));",
-    );
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "float flareCoreReject = 1.0 - 0.82 * smoothstep(0.56, 0.82, basePeak);",
-    );
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain("* flareCoreReject");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "* smoothstep(0.008, 0.135, nearGlow.a + midGlow.a * 0.76 + farGlow.a * 0.40);",
-    );
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "vec3 glow = (nearWarm * 0.23 + midWarm * 0.095 + farWarm * 0.030) * veilingSupport;",
-    );
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "float glowAlpha = (nearGlow.a * 0.080 + midGlow.a * 0.034 + farGlow.a * 0.012) * veilingSupport;",
-    );
-    expect(MIRROR_COMPOSITOR_FRAGMENT).toContain(
-      "outColor = vec4(composed, max(base.a, min(glowAlpha, 0.18)));",
-    );
+  it("rebuilds the ray map only on geometry changes and releases both attachments", () => {
+    expect(rendererSource).toContain("gl.RGBA32UI");
+    expect(rendererSource).toContain("gl.RGBA16UI");
+    expect(rendererSource).toContain("if (rayMapDirty)");
+    expect(rendererSource).toContain("gl.deleteFramebuffer(rayFramebuffer)");
+    expect(rendererSource).toContain("gl.deleteTexture(hitTexture)");
+    expect(rendererSource).toContain("gl.deleteTexture(pathTexture)");
+    expect(rendererSource.indexOf("rayMapDirty = false")).toBeLessThan(rendererSource.indexOf("gl.readPixels("));
+  });
+
+  it("scatters actual premultiplied disk light at multiple scales and converts to straight alpha once", () => {
+    expect(FILM_COMPOSITOR_FRAGMENT).toContain("textureLod(u_frame_texture");
+    expect(FILM_COMPOSITOR_FRAGMENT).toContain("vec3 nearGlow = diffusion(");
+    expect(FILM_COMPOSITOR_FRAGMENT).toContain("vec3 farGlow = diffusion(");
+    expect(FILM_COMPOSITOR_FRAGMENT).toContain("composed / max(alpha,");
     expect(rendererSource).toContain("gl.LINEAR_MIPMAP_LINEAR");
     expect(rendererSource).toContain("gl.generateMipmap(gl.TEXTURE_2D);");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).not.toContain("flareRing(");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).not.toContain("mirroredUv");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).not.toContain("1.0 - v_uv.y");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).not.toContain("annulusMask");
-    expect(MIRROR_COMPOSITOR_FRAGMENT).not.toContain("screen.y");
+    expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("flareRing(");
+    expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("mirroredUv");
+    expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("1.0 - v_uv.y");
+    expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("annulusMask");
+    expect(FILM_COMPOSITOR_FRAGMENT).not.toContain("screen.y");
   });
 });

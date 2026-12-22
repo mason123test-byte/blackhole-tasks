@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { REFERENCE_BLACK_HOLE_FRAGMENT } from "./referenceBlackHoleShader";
 
 describe("Gargantua physical disk inner-edge visibility", () => {
-  it("keeps the published 9.26M edge sharp enough for real Kerr higher-order images", () => {
+  it("tapers the transparent inner edge in disk coordinates", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
-      "float innerEdge = smoothstep(DISK_INNER, DISK_INNER * 1.020, hitRadius);",
+      "float innerEdge = smoothstep(DISK_INNER, min(10.3, experimentDiskOuter), hitRadius);",
     );
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain(
       "smoothstep(DISK_INNER, DISK_INNER * 1.12, hitRadius)",

@@ -16,7 +16,7 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
   it("uses a real Kerr null-geodesic state instead of heuristic frame dragging", () => {
     expect(REFERENCE_BLACK_HOLE_INFO).toMatchObject({
       model: "interstellar-gargantua-kerr-geodesic",
-      integrationSteps: 176,
+      integrationSteps: 320,
       tracePadding: 3,
       starGain: 0,
       sceneInput: "svg-gpu-texture",
@@ -26,7 +26,7 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
       cameraReference: "DNGR Appendix A.1 fixed-event FIDO local sky",
       cameraVerticalFovDeg: 32,
     });
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("#define N_STEPS 176");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("#define N_STEPS 320");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float KERR_A = 0.60;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float KERR_A2 = KERR_A * KERR_A;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float CAMERA_VERTICAL_FOV = 0.55850536;");
@@ -116,9 +116,9 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const int MAX_DISK_CROSSINGS = 4;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("int diskCrossingCount = 0;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float crossingColorGain(int crossingIndex)");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("if (crossingIndex == 1) return 0.80;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("if (crossingIndex == 1) return 1.0;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float crossingAlphaGain(int crossingIndex)");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("if (crossingIndex == 1) return 0.72;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("if (crossingIndex == 1) return 1.0;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float colorGain = crossingColorGain(diskCrossingCount);");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float alphaGain = crossingAlphaGain(diskCrossingCount);");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float effectiveAlpha = clamp(diskAlpha * alphaGain, 0.0, 0.90);");
@@ -133,8 +133,8 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
   });
 
   it("keeps production candidate rays free of lower-half screen-space geometry hacks", () => {
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float baselineLowerWarp = (1.0 - candidateWeight)");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("baselineBeta *= mix(1.0, 1.20, baselineLowerWarp);");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("baselineLowerWarp");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("baselineBeta *=");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("lowerMajorAxisScale");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("lowerMinorAxisScale");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("screen.y <");
@@ -153,8 +153,8 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
       "brightness *= mix(1.10, 0.62, smoothstep(0.04, 0.90, radialProgress));",
     );
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("vec3 linearDisk = thermalColor * brightness * 1.52;");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("diskAlpha = clamp(0.10 + brightness * 0.74, 0.0, 0.84);");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("vec3 linearDisk = pow(thermalColor, vec3(2.24)) * brightness * 2.40;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("diskAlpha = innerEdge * outerEdge * clamp(0.76 + brightness * 0.24, 0.0, 0.92);");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("vec3 thermalColor = blackbody(localTemperature);");
   });
 
