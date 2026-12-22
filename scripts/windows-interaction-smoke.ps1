@@ -61,10 +61,13 @@ $titleReadReplacement = @'
                 var title = new StringBuilder(titleLength + 1);
                 GetWindowText(window, title, title.Capacity);
 '@.Trim()
-if (-not $visualSource.Contains($getTextAnchor) -or -not $visualSource.Contains($titleReadAnchor)) {
+$hasLegacyTitleProbe = $visualSource.Contains($getTextAnchor) -and $visualSource.Contains($titleReadAnchor)
+$hasDynamicTitleProbe = $visualSource.Contains($getTextReplacement) -and $visualSource.Contains($titleReadReplacement)
+if ($hasLegacyTitleProbe) {
+  $visualSource = $visualSource.Replace($getTextAnchor, $getTextReplacement).Replace($titleReadAnchor, $titleReadReplacement)
+} elseif (-not $hasDynamicTitleProbe) {
   throw "Dynamic Win32 title-read anchors were not found in windows-interaction-smoke-full.ps1."
 }
-$visualSource = $visualSource.Replace($getTextAnchor, $getTextReplacement).Replace($titleReadAnchor, $titleReadReplacement)
 
 $hardcodedCandidateCapture = '  Capture-VisualComparisonFrame $resolvedExePath "candidate" $visualCandidatePath'
 if (-not $visualSource.Contains($hardcodedCandidateCapture)) {

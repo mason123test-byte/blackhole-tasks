@@ -21,10 +21,14 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
   it("uses actual Win32 title length while preserving all-black diagnostic evidence without accepting it visually", () => {
     const smoke = readFileSync(resolve(process.cwd(), "scripts/windows-interaction-smoke.ps1"), "utf8");
     const diagnostic = readFileSync(resolve(process.cwd(), "scripts/windows-crossing-diagnostic.ps1"), "utf8");
+    const fullSmoke = readFileSync(resolve(process.cwd(), "scripts/windows-interaction-smoke-full.ps1"), "utf8");
     expect(smoke).toContain('EntryPoint = "GetWindowTextLengthW"');
     expect(smoke).toContain("new StringBuilder(titleLength + 1)");
     expect(smoke).not.toContain("new StringBuilder(512)");
     expect(smoke).not.toContain("new StringBuilder(1024)");
+    expect(fullSmoke).toContain('EntryPoint = "GetWindowTextLengthW"');
+    expect(fullSmoke).toContain("new StringBuilder(titleLength + 1)");
+    expect(fullSmoke).not.toContain("new StringBuilder(256)");
     expect(smoke).toContain("AllowEmptyDiagnosticCapture");
     expect(smoke).toContain("$script:AllowEmptyDiagnosticCapture");
     // PowerShell -match mutates automatic $Matches, corrupting parsed
@@ -44,3 +48,4 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(diagnostic).toContain('diagnostic-metrics.json');
   });
 });
+

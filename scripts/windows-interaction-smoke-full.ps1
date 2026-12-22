@@ -58,7 +58,10 @@ public static class BlackHoleWindowProbe
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr window);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetWindowTextLengthW")]
+    private static extern int GetWindowTextLength(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetWindowTextW")]
     private static extern int GetWindowText(IntPtr window, StringBuilder text, int maximumCount);
 
     [DllImport("user32.dll")]
@@ -187,7 +190,8 @@ public static class BlackHoleWindowProbe
                 clientRect.Bottom = clientOrigin.Y + clientRect.Bottom;
                 clientRect.Left = clientOrigin.X;
                 clientRect.Top = clientOrigin.Y;
-                var title = new StringBuilder(256);
+                var titleLength = Math.Max(GetWindowTextLength(window), 0);
+                var title = new StringBuilder(titleLength + 1);
                 GetWindowText(window, title, title.Capacity);
                 result.Add(new WindowInfo { Handle = window, Title = title.ToString(), Bounds = rect, ClientBounds = clientRect });
                 return true;
@@ -969,3 +973,4 @@ try {
     Remove-Item -LiteralPath "$_.tmp" -ErrorAction SilentlyContinue
   }
 }
+

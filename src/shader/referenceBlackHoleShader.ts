@@ -254,6 +254,7 @@ void main() {
   float previousR = r; float previousPhi = phi; float previousSide = theta - 0.5 * PI;
   int diskCrossingCount = 0;
   int equatorOrder = 0;
+  int equatorialCrossingCount = 0;
   float pathLength = 0.0;
   uint reason = 3u;
   float h = 0.90;
@@ -298,10 +299,13 @@ void main() {
       float residual = interpolateStep(previousSide, side, dtheta0, dtheta1, acceptedStepLength, crossing);
       crossing = clamp(crossing - residual / (side - previousSide), 0.0, 1.0);
       float diskRadius = interpolateStep(previousR, r, dr0, dr1, acceptedStepLength, crossing);
+      int currentEquatorOrder = equatorOrder;
+      equatorOrder += 1;
+      equatorialCrossingCount = min(equatorialCrossingCount + 1, 15);
       if (diskRadius > DISK_INNER && diskRadius < experimentDiskOuter) {
         float diskPhi = interpolateStep(previousPhi, phi, dphi0, dphi1, acceptedStepLength, crossing);
         // ANGLE requires constant component selectors on fragment outputs.
-        uint packedHit = packHit(diskRadius, diskPhi, equatorOrder);
+        uint packedHit = packHit(diskRadius, diskPhi, currentEquatorOrder);
         if (diskCrossingCount == 0) hitMap.x = packedHit;
         else if (diskCrossingCount == 1) hitMap.y = packedHit;
         else if (diskCrossingCount == 2) hitMap.z = packedHit;
@@ -315,12 +319,15 @@ void main() {
         }
         diskCrossingCount += 1;
       }
-      equatorOrder += 1;
     }
     pathLength += acceptedStepLength;
     previousSide = side;
   }
-  pathMap.x = reason;
+  // Preserve the termination reason plus real equatorial and disk crossing
+  // counts in the existing RGBA16UI path map. No second render path is used.
+  pathMap.x = (reason & 15u)
+    | (uint(equatorialCrossingCount) << 4u)
+    | (uint(min(diskCrossingCount, 15)) << 8u);
   // The sky is a distant shell at the escape boundary, sampled by direction.
   if (reason == 2u) {
     pathMap.zw = uvec2(round(fract(vec2(phi / (2.0 * PI), theta / PI)) * 65535.0));
@@ -332,10 +339,12 @@ void main() {
   uvec4 hits = texelFetch(u_hits, pixel, 0);
   uvec4 path = texelFetch(u_paths, pixel, 0);
   float crossingDiagnosticMode = crossingOrderDiagnosticMode();
-  float diagnosticTerminationReason = float(path.x);
-  bool captured = path.x == 1u;
+  uint pathReason = path.x & 15u;
+  uint equatorialCrossingCount = (path.x >> 4u) & 15u;
+  float diagnosticTerminationReason = float(pathReason);
+  bool captured = pathReason == 1u;
   float diagnosticCoverage = 0.0;
-  float diagnosticThirdReached = 0.0;
+  float diagnosticThirdReached = equatorialCrossingCount >= 3u ? 1.0 : 0.0;
   vec3 diagnosticThirdPreTrans = vec3(0.0);
   float diagnosticThirdPreCoverage = 0.0;
   float patternTime = u_time * mix(1.0, DILATION_MIN, u_expanded);
@@ -379,7 +388,11 @@ void main() {
     if (transmittance < 0.02) { diagnosticTerminationReason = 4.0; break; }
   }
   if (crossingDiagnosticMode > 3.5 && crossingDiagnosticMode < 4.5) {
-    outColor = vec4(vec3(diagnosticThirdReached), diagnosticThirdReached);
+    // Stage 6 reports a third real equatorial-plane crossing, even when that
+    // crossing misses the finite disk. This separates path reachability from
+    // disk emission in the Windows evidence contract.
+    float reachedThirdEquator = equatorialCrossingCount >= 3u ? 1.0 : 0.0;
+    outColor = vec4(vec3(reachedThirdEquator), reachedThirdEquator);
     return;
   }
   if (crossingDiagnosticMode > 4.5 && crossingDiagnosticMode < 5.5) {
@@ -396,7 +409,7 @@ void main() {
     return;
   }
   vec4 background = vec4(0.0, 0.0, 0.0, captured ? 1.0 : 0.0);
-  if (path.x == 2u && u_scene_ready > 0.5) {
+  if (pathReason == 2u && u_scene_ready > 0.5) {
     vec2 skyUv = fract(vec2(path.zw) / 65535.0 * vec2(5.0, 3.0));
     vec4 sky = textureLod(u_scene_texture, skyUv, 0.0);
     background = vec4(sky.rgb * sky.a, sky.a);
@@ -409,3 +422,4 @@ void main() {
 export const KERR_GEOMETRY_FRAGMENT = REFERENCE_BLACK_HOLE_FRAGMENT.replace(
   "#version 300 es", "#version 300 es\n#define KERR_GEOMETRY_PASS 1",
 );
+

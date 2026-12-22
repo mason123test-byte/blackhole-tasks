@@ -112,6 +112,18 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("h = min(h, max(KERR_MIN_STEP, axisStepLimit));");
   });
 
+  it("preserves real equatorial and disk crossing telemetry in the path map", () => {
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("int equatorialCrossingCount = 0;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("int currentEquatorOrder = equatorOrder;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("equatorialCrossingCount = min(equatorialCrossingCount + 1, 15);");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("pathMap.x = (reason & 15u)");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("| (uint(equatorialCrossingCount) << 4u)");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("| (uint(min(diskCrossingCount, 15)) << 8u)");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("uint pathReason = path.x & 15u;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("uint equatorialCrossingCount = (path.x >> 4u) & 15u;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float reachedThirdEquator = equatorialCrossingCount >= 3u ? 1.0 : 0.0;");
+  });
+
   it("keeps tracing through a translucent thin disk while fading physical higher-order crossings", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const int MAX_DISK_CROSSINGS = 4;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("int diskCrossingCount = 0;");
