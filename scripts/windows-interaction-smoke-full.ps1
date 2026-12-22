@@ -738,8 +738,16 @@ try {
   }
   "SCRIPT_CURSOR requested=$orbCenterX,$orbCenterY actual=$($actualCursor.X),$($actualCursor.Y)"
   $expanded = Wait-SceneSize $process.Id 800 600
-  $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  # Resizing and positioning are two native operations. Wait until both
+  # are visible instead of moving a window that's still being positioned.
   Wait-ExpandedTaskFrame $process.Id
+  $expanded = Wait-SceneSize $process.Id 800 600
+  if ($TaskFlowOnly) {
+    $bounds = $expanded.ClientBounds
+    "TASK_BOUNDS left=$($bounds.Left) top=$($bounds.Top) right=$($bounds.Right) bottom=$($bounds.Bottom)"
+  } else {
+    $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  }
   Start-Sleep -Milliseconds 800
   $expandedWindows = @(Get-AppWindows $process.Id | Where-Object { $_.Title -eq "黑洞任务" -or $_.Title.StartsWith("黑洞任务|") })
   if ($expandedWindows.Count -ne 1) {
@@ -823,8 +831,16 @@ try {
     throw "Failed to reopen the compact scene at $orbCenterX,$orbCenterY."
   }
   $expanded = Wait-SceneSize $process.Id 800 600 10000
-  $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  # Resizing and positioning are two native operations. Wait until both
+  # are visible instead of moving a window that's still being positioned.
   Wait-ExpandedTaskFrame $process.Id
+  $expanded = Wait-SceneSize $process.Id 800 600
+  if ($TaskFlowOnly) {
+    $bounds = $expanded.ClientBounds
+    "TASK_BOUNDS left=$($bounds.Left) top=$($bounds.Top) right=$($bounds.Right) bottom=$($bounds.Bottom)"
+  } else {
+    $expanded = Ensure-WindowOnVirtualScreen $process.Id $expanded
+  }
   Wait-SmokeTaskState $smokeTaskTitle $true "q2" "done" | Out-Null
   Start-Sleep -Milliseconds 200
   Save-DesktopScreenshot (Join-Path $OutputDirectory "06-task-persisted-after-reopen.png")

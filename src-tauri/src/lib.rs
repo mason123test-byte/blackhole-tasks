@@ -235,14 +235,18 @@ const COMPACT_SCENE_SIZE: (u32, u32) = (240, 180);
 const EXPANDED_SCENE_SIZE: (u32, u32) = (920, 700);
 
 // A clamped expansion near a work-area edge must not permanently move the orb.
-#[derive(Clone, Copy)]
-struct SavedAnchor {
-    compact: PhysicalPosition<i32>,
-    expanded: PhysicalPosition<i32>,
-}
-
 #[derive(Default)]
-struct SceneAnchor(std::sync::Mutex<Option<SavedAnchor>>);
+struct SceneAnchor(std::sync::Mutex<Option<PhysicalPosition<i32>>>);
+
+impl SceneAnchor {
+    fn set(&self, point: Option<PhysicalPosition<i32>>) {
+        *self.0.lock().unwrap_or_else(|err| err.into_inner()) = point;
+    }
+
+    fn get(&self) -> Option<PhysicalPosition<i32>> {
+        *self.0.lock().unwrap_or_else(|err| err.into_inner())
+    }
+}
 
 fn set_scene_expanded_inner(app: &tauri::AppHandle, expanded: bool, focus: bool) -> AppResult<()> {
     let window = app
@@ -272,17 +276,18 @@ fn set_scene_expanded_inner(app: &tauri::AppHandle, expanded: bool, focus: bool)
     let max_y = area.position.y + area.size.height as i32 - target_size.height as i32;
     let state = app.state::<SceneAnchor>();
     let anchor = state.inner();
-    let saved = *anchor.0.lock().unwrap_or_else(|err| err.into_inner());
     let compact_width = (COMPACT_SCENE_SIZE.0 as f64 * scale).round() as u32;
     let was_compact = current_size.width <= compact_width + 4;
     let centered = PhysicalPosition::new(
         center_x - target_size.width as i32 / 2,
         center_y - target_size.height as i32 / 2,
     );
-    // A deliberate drag of the expanded window takes priority over the old anchor.
-    let desired = match saved {
-        Some(old) if !expanded && position == old.expanded => old.compact,
-        _ => centered,
+    // Only save_orb_position represents an explicit drag. A compositor,
+    // DPI or work-area adjustment is not a request to move the compact orb.
+    let desired = if expanded {
+        centered
+    } else {
+        anchor.get().unwrap_or(centered)
     };
     let target_x = desired.x.clamp(area.position.x, max_x);
     let target_y = desired.y.clamp(area.position.y, max_y);
@@ -291,11 +296,7 @@ fn set_scene_expanded_inner(app: &tauri::AppHandle, expanded: bool, focus: bool)
     window.set_size(target_size).map_err(map_window)?;
     window.set_position(target).map_err(map_window)?;
     if !expanded || was_compact {
-        let next = expanded.then_some(SavedAnchor {
-            compact: position,
-            expanded: target,
-        });
-        *anchor.0.lock().unwrap_or_else(|err| err.into_inner()) = next;
+        anchor.set(expanded.then_some(position));
     }
     if focus {
         window.set_focus().map_err(map_window)?;
@@ -368,6 +369,8 @@ fn save_orb_position(
     let mut settings = db.get_settings()?;
     settings.orb_position_x = x + size.width as i32 / 2 - compact_width / 2;
     settings.orb_position_y = y + size.height as i32 / 2 - compact_height / 2;
+    let point = PhysicalPosition::new(settings.orb_position_x, settings.orb_position_y);
+    app.state::<SceneAnchor>().set(Some(point));
     db.save_settings(&settings)?;
     Ok(settings)
 }

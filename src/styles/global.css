@@ -874,7 +874,7 @@ button.primary {
 
 /* The scene is the only backdrop. Task rows stay entirely in the DOM. */
 .gravity-app.is-expanded {
-  background: #07090c;
+  background: #060606;
   border: 1px solid #292e34;
   font: 13px/1.45 "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
 }

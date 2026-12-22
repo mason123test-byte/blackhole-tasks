@@ -93,9 +93,9 @@ void main() {
   vec3 composed = base.rgb * 0.93 + mist * (1.0 - 0.77 * base.rgb);
   composed = mix(composed, vec3(dot(composed, vec3(0.35, 0.46, 0.19))), 0.095);
   float alpha = max(base.a, clamp(1.65 * max(composed.r,max(composed.g,composed.b)),0.0,1.0));
-  // Resolve against the task window's #07090c surface before quantization.
+  // Resolve against the task window's neutral black surface before quantization.
   // The floating orb alone needs transparent straight-alpha output.
-  vec3 backdrop = vec3(7.0, 9.0, 12.0) / 255.0;
+  vec3 backdrop = vec3(6.0 / 255.0);
   outColor = u_expanded > 0.5
     ? vec4(composed + backdrop * (1.0 - alpha), 1.0)
     : vec4(composed / max(alpha, 0.0001), alpha);
