@@ -29,6 +29,7 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(fullSmoke).toContain('EntryPoint = "GetWindowTextLengthW"');
     expect(fullSmoke).toContain("new StringBuilder(titleLength + 1)");
     expect(fullSmoke).not.toContain("new StringBuilder(256)");
+    expect(smoke).toContain('crossing-third-disk-hit');
     expect(smoke).toContain("AllowEmptyDiagnosticCapture");
     expect(smoke).toContain("$script:AllowEmptyDiagnosticCapture");
     // PowerShell -match mutates automatic $Matches, corrupting parsed

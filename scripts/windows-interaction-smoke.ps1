@@ -5,7 +5,7 @@ param(
   [switch]$VisualOnly,
   [switch]$CandidateOnly,
   [switch]$AllowEmptyDiagnosticCapture,
-  [ValidateSet("candidate", "crossing-first", "crossing-second", "crossing-third-plus", "crossing-third-reach", "crossing-third-pre-trans", "crossing-termination")]
+  [ValidateSet("candidate", "crossing-first", "crossing-second", "crossing-third-plus", "crossing-third-reach", "crossing-third-disk-hit", "crossing-third-pre-trans", "crossing-termination")]
   [string]$VisualMode = "candidate"
 )
 
