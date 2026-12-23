@@ -220,7 +220,8 @@ $byId=@{}; foreach($row in $rows){$byId[$row.id]=$row}
 $reach=if($byId.ContainsKey('third-reach')){[int64]$byId['third-reach'].framebufferMetrics.nonZeroRgbPixels}else{-1}
 $pre=if($byId.ContainsKey('third-pre-trans')){[int64]$byId['third-pre-trans'].framebufferMetrics.nonZeroRgbPixels}else{-1}
 $post=if($byId.ContainsKey('third-plus')){[int64]$byId['third-plus'].framebufferMetrics.nonZeroRgbPixels}else{-1}
-$finding=if($reach -ge 0 -and $pre -ge 0 -and $post -ge 0){Get-Finding $reach $pre $post}else{'incomplete-diagnostic-evidence'}
+$thirdDisk=if($byId.ContainsKey('third-plus')){[int64]$byId['third-plus'].framebufferMetrics.rgbContributionPixels}else{-1}
+$finding=if($reach -ge 0 -and $pre -ge 0 -and $post -ge 0){Get-Finding $reach $pre $thirdDisk}else{'incomplete-diagnostic-evidence'}
 
 $images=@($rows | Where-Object { Test-Path (Join-Path $OutputDirectory $_.imagePath) })
 $thumbWidth=360;$thumbHeight=274;$labelHeight=34;$columns=3;$gridRows=[Math]::Ceiling($images.Count/$columns)
@@ -229,7 +230,7 @@ try{$graphics.Clear([System.Drawing.Color]::Black);for($i=0;$i-lt$images.Count;$
 
 $terminationReasons=if($byId.ContainsKey('termination')){$byId['termination'].framebufferMetrics.terminationReasons}else{$null}
 $expectedFiles=@($cases|ForEach-Object{"$($_.id).png"})+@("diagnostic.jsonl","diagnostic-metrics.json","diagnostic-summary.json","contact-sheet.png","diagnostic.log")
-$summary=[ordered]@{schemaVersion="2.0";headSha=$headSha;checkoutSha=$checkoutSha;runId=$runId;requestedGroups=$cases.Count;successfulGroups=$rows.Count;sameExeSha256=$exeSha;diskOuter=35.0;filmDiskExposure=1.55;effectiveSource="gpu-uniform-readback";pixelDataSource="native-webview2-window-screenshot";framebufferDataSource="webgl2-gl.readPixels-rgba8";visualAcceptance=$false;diagnosticFinding=$finding;thirdReachPixels=$reach;thirdPreTransPixels=$pre;thirdPostTransPixels=$post;terminationReasons=$terminationReasons;captureErrors=@($captureErrors);files=$expectedFiles}
+$summary=[ordered]@{schemaVersion="2.0";headSha=$headSha;checkoutSha=$checkoutSha;runId=$runId;requestedGroups=$cases.Count;successfulGroups=$rows.Count;sameExeSha256=$exeSha;diskOuter=35.0;filmDiskExposure=1.55;effectiveSource="gpu-uniform-readback";pixelDataSource="native-webview2-window-screenshot";framebufferDataSource="webgl2-gl.readPixels-rgba8";visualAcceptance=$false;diagnosticFinding=$finding;thirdReachPixels=$reach;thirdPreTransPixels=$pre;thirdPostTransPixels=$post;thirdPlusRgbContributionPixels=$thirdDisk;terminationReasons=$terminationReasons;captureErrors=@($captureErrors);files=$expectedFiles}
 $summary|ConvertTo-Json -Depth 10|Set-Content $summaryPath
 Write-DiagnosticLog "DIAGNOSTIC_FINDING finding=$finding thirdReachPixels=$reach thirdPreTransPixels=$pre thirdPostTransPixels=$post visualAcceptance=false"
 if($captureErrors.Count -gt 0){throw "Diagnostic capture infrastructure errors: $($captureErrors -join ' | ')"}
