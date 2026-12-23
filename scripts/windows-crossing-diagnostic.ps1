@@ -90,10 +90,10 @@ if ($SelfTest) {
   $invalidGpu=$false
   try { Read-GpuFrame ($longGood+';g1=644001,1,13,2,0,1,0,0,0,0,0,0')|Out-Null } catch { $invalidGpu=$true }
   if(-not $invalidGpu){throw 'GPU metrics bounds not enforced'}
-  if ((Get-Finding 0 0 0) -ne 'third-valid-crossing-not-reached') { throw 'reachability finding failed' }
-  if ((Get-Finding 12 0 0) -ne 'third-reached-but-emission-zero') { throw 'emission finding failed' }
-  if ((Get-Finding 12 9 0) -ne 'third-emission-present-but-post-transmittance-zero') { throw 'transmittance finding failed' }
-  if ((Get-Finding 12 9 3) -ne 'third-post-transmittance-contribution-present') { throw 'post-trans finding failed' }
+  if ((Get-Finding 0 0 0) -ne 'third-equatorial-reach-absent') { throw 'equatorial reach finding failed' }
+  if ((Get-Finding 12 0 0) -ne 'third-plus-disk-rgba8-output-absent-pre-transmittance') { throw 'pre-transmittance RGBA8 finding failed' }
+  if ((Get-Finding 12 9 0) -ne 'third-plus-disk-rgba8-output-absent-post-transmittance') { throw 'post-transmittance RGBA8 absence finding failed' }
+  if ((Get-Finding 12 9 3) -ne 'third-plus-disk-rgba8-output-present-post-transmittance') { throw 'post-transmittance RGBA8 presence finding failed' }
   foreach ($bad in @(
     $good.Replace('crossingSource=gpu-uniform-readback;', ''),
     $good.Replace('effectiveDiskOuter=35.000000', 'effectiveDiskOuter=14.000000'),
