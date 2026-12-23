@@ -37,7 +37,7 @@ describe("incidence-qualified direct-disk warm shelf", () => {
   });
 
   it("keeps geometry and forbidden screen-space paths unchanged", () => {
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float OBSERVER_THETA = 1.515;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float OBSERVER_THETA = 1.520;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float DISK_OUTER = 35.00;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("#define N_STEPS 320");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const int MAX_DISK_CROSSINGS = 4;");
@@ -46,3 +46,4 @@ describe("incidence-qualified direct-disk warm shelf", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("mirroredUv");
   });
 });
+

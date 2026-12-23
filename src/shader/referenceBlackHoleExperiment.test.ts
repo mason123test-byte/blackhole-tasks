@@ -48,7 +48,8 @@ describe("diagnostic-only visual experiment uniforms", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("diskRadius < experimentDiskOuter");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("u_experiment_disk_inner");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("u_experiment_observer_theta");
-    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float OBSERVER_THETA = 1.515;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float OBSERVER_THETA = 1.520;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("const float DISK_OUTER = 35.00;");
   });
 });
+
