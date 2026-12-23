@@ -40,7 +40,7 @@ const float KERR_MAX_STEP = 1.55;
 const float KERR_ERROR_TOL = 0.00035;
 const int KERR_MAX_RETRIES = 5;
 const float OBSERVER_R = 74.1;
-const float OBSERVER_THETA = 1.515;
+const float OBSERVER_THETA = 1.520;
 const float CAMERA_VERTICAL_FOV = 0.55850536;
 
 const float DISK_INNER = 4.20;
@@ -422,4 +422,5 @@ void main() {
 export const KERR_GEOMETRY_FRAGMENT = REFERENCE_BLACK_HOLE_FRAGMENT.replace(
   "#version 300 es", "#version 300 es\n#define KERR_GEOMETRY_PASS 1",
 );
+
 
