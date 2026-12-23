@@ -17,6 +17,7 @@ describe("crossing-order diagnostics", () => {
     expect(crossingDiagnosticModeFromExperimentId("crossing-second")).toBe("second");
     expect(crossingDiagnosticModeFromExperimentId("crossing-third-plus")).toBe("third-plus");
     expect(crossingDiagnosticModeFromExperimentId("crossing-third-reach")).toBe("third-reach");
+    expect(crossingDiagnosticModeFromExperimentId("crossing-third-disk-hit")).toBe("third-disk-hit");
     expect(crossingDiagnosticModeFromExperimentId("crossing-third-pre-trans")).toBe("third-pre-trans");
     expect(crossingDiagnosticModeFromExperimentId("crossing-termination")).toBe("termination");
     expect(crossingDiagnosticModeFromExperimentId("accepted-571")).toBe("normal");
@@ -24,6 +25,7 @@ describe("crossing-order diagnostics", () => {
     expect(getVisualComparisonSettings("candidate", "second")).toEqual({ shaderMode: 4, fixedTime: 12, crossingOrder: "second" });
     expect(getVisualComparisonSettings("candidate", "third-plus")).toEqual({ shaderMode: 5, fixedTime: 12, crossingOrder: "third-plus" });
     expect(getVisualComparisonSettings("candidate", "third-reach")).toEqual({ shaderMode: 6, fixedTime: 12, crossingOrder: "third-reach" });
+    expect(getVisualComparisonSettings("candidate", "third-disk-hit")).toEqual({ shaderMode: 9, fixedTime: 12, crossingOrder: "third-disk-hit" });
     expect(getVisualComparisonSettings("candidate", "third-pre-trans")).toEqual({ shaderMode: 7, fixedTime: 12, crossingOrder: "third-pre-trans" });
     expect(getVisualComparisonSettings("candidate", "termination")).toEqual({ shaderMode: 8, fixedTime: 12, crossingOrder: "termination" });
   });
@@ -32,7 +34,8 @@ describe("crossing-order diagnostics", () => {
     expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("first", index))).toEqual([0]);
     expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("second", index))).toEqual([1]);
     expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("third-plus", index))).toEqual([2, 3]);
-    expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("third-reach", index))).toEqual([2, 3]);
+    expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("third-reach", index))).toEqual([]);
+    expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("third-disk-hit", index))).toEqual([2, 3]);
     expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("third-pre-trans", index))).toEqual([2, 3]);
     expect([0, 1, 2, 3].filter((index) => includesCrossingOrder("termination", index))).toEqual([]);
     expect(() => includesCrossingOrder("first", -1)).toThrow(/non-negative integer/);
@@ -62,6 +65,7 @@ describe("crossing-order diagnostics", () => {
       ["third-plus", 5],
       ["third-reach", 6],
       ["third-pre-trans", 7],
+      ["third-disk-hit", 9],
       ["termination", 8],
     ] as const) {
       const gl = { getUniform: () => shaderMode } as Pick<WebGL2RenderingContext, "getUniform">;

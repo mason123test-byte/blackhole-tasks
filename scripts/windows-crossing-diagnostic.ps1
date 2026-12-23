@@ -70,13 +70,14 @@ function Assert-DiagnosticReceipt($Receipt, $Case) {
   if ($Receipt.crossingOrder -ne $Case.crossingOrder) { throw "crossingOrder mismatch for $($Case.id)" }
 }
 
-function Get-Finding([int64]$ReachPixels, [int64]$PreTransPixels, [int64]$PostTransPixels) {
-  # Reach counts equatorial-plane crossings. The other counts are RGBA8
-  # diagnostic output and cannot establish that physical emissivity is zero.
+function Get-Finding([int64]$ReachPixels, [int64]$DiskHitPixels, [int64]$PreTransPixels, [int64]$PostTransPixels) {
+  # These are distinct observations: equatorial reach, a third finite-disk hit,
+  # pre-transmittance RGBA8 output, then post-transmittance RGBA8 contribution.
   if ($ReachPixels -eq 0) { return "third-equatorial-reach-absent" }
-  if ($PreTransPixels -eq 0) { return "third-plus-disk-rgba8-output-absent-pre-transmittance" }
-  if ($PostTransPixels -eq 0) { return "third-plus-disk-rgba8-output-absent-post-transmittance" }
-  return "third-plus-disk-rgba8-output-present-post-transmittance"
+  if ($DiskHitPixels -eq 0) { return "third-finite-disk-hit-absent" }
+  if ($PreTransPixels -eq 0) { return "third-disk-hit-rgba8-output-absent-pre-transmittance" }
+  if ($PostTransPixels -eq 0) { return "third-disk-hit-rgba8-output-absent-post-transmittance" }
+  return "third-disk-hit-rgba8-output-present-post-transmittance"
 }
 
 if ($SelfTest) {
@@ -90,10 +91,11 @@ if ($SelfTest) {
   $invalidGpu=$false
   try { Read-GpuFrame ($longGood+';g1=644001,1,13,2,0,1,0,0,0,0,0,0')|Out-Null } catch { $invalidGpu=$true }
   if(-not $invalidGpu){throw 'GPU metrics bounds not enforced'}
-  if ((Get-Finding 0 0 0) -ne 'third-equatorial-reach-absent') { throw 'equatorial reach finding failed' }
-  if ((Get-Finding 12 0 0) -ne 'third-plus-disk-rgba8-output-absent-pre-transmittance') { throw 'pre-transmittance RGBA8 finding failed' }
-  if ((Get-Finding 12 9 0) -ne 'third-plus-disk-rgba8-output-absent-post-transmittance') { throw 'post-transmittance RGBA8 absence finding failed' }
-  if ((Get-Finding 12 9 3) -ne 'third-plus-disk-rgba8-output-present-post-transmittance') { throw 'post-transmittance RGBA8 presence finding failed' }
+  if ((Get-Finding 0 0 0 0) -ne 'third-equatorial-reach-absent') { throw 'equatorial reach finding failed' }
+  if ((Get-Finding 12 0 0 0) -ne 'third-finite-disk-hit-absent') { throw 'finite-disk hit finding failed' }
+  if ((Get-Finding 12 9 0 0) -ne 'third-disk-hit-rgba8-output-absent-pre-transmittance') { throw 'pre-transmittance output finding failed' }
+  if ((Get-Finding 12 9 8 0) -ne 'third-disk-hit-rgba8-output-absent-post-transmittance') { throw 'post-transmittance absence finding failed' }
+  if ((Get-Finding 12 9 8 3) -ne 'third-disk-hit-rgba8-output-present-post-transmittance') { throw 'post-transmittance presence finding failed' }
   foreach ($bad in @(
     $good.Replace('crossingSource=gpu-uniform-readback;', ''),
     $good.Replace('effectiveDiskOuter=35.000000', 'effectiveDiskOuter=14.000000'),
@@ -177,6 +179,7 @@ $cases = @(
   [pscustomobject]@{id="second";experimentId="crossing-second";enabled=$true;visualMode="crossing-second";shaderMode=4.0;crossingOrder="second"},
   [pscustomobject]@{id="third-plus";experimentId="crossing-third-plus";enabled=$true;visualMode="crossing-third-plus";shaderMode=5.0;crossingOrder="third-plus"},
   [pscustomobject]@{id="third-reach";experimentId="crossing-third-reach";enabled=$true;visualMode="crossing-third-reach";shaderMode=6.0;crossingOrder="third-reach"},
+  [pscustomobject]@{id="third-disk-hit";experimentId="crossing-third-disk-hit";enabled=$true;visualMode="crossing-third-disk-hit";shaderMode=9.0;crossingOrder="third-disk-hit"},
   [pscustomobject]@{id="third-pre-trans";experimentId="crossing-third-pre-trans";enabled=$true;visualMode="crossing-third-pre-trans";shaderMode=7.0;crossingOrder="third-pre-trans"},
   [pscustomobject]@{id="termination";experimentId="crossing-termination";enabled=$true;visualMode="crossing-termination";shaderMode=8.0;crossingOrder="termination"}
 )
@@ -218,9 +221,10 @@ foreach ($case in $cases) {
 $rows | ConvertTo-Json -Depth 10 | Set-Content $metricsPath
 $byId=@{}; foreach($row in $rows){$byId[$row.id]=$row}
 $reach=if($byId.ContainsKey('third-reach')){[int64]$byId['third-reach'].framebufferMetrics.nonZeroRgbPixels}else{-1}
+$diskHit=if($byId.ContainsKey('third-disk-hit')){[int64]$byId['third-disk-hit'].framebufferMetrics.nonZeroRgbPixels}else{-1}
 $pre=if($byId.ContainsKey('third-pre-trans')){[int64]$byId['third-pre-trans'].framebufferMetrics.nonZeroRgbPixels}else{-1}
 $post=if($byId.ContainsKey('third-plus')){[int64]$byId['third-plus'].framebufferMetrics.nonZeroRgbPixels}else{-1}
-$finding=if($reach -ge 0 -and $pre -ge 0 -and $post -ge 0){Get-Finding $reach $pre $post}else{'incomplete-diagnostic-evidence'}
+$finding=if($reach -ge 0 -and $diskHit -ge 0 -and $pre -ge 0 -and $post -ge 0){Get-Finding $reach $diskHit $pre $post}else{'incomplete-diagnostic-evidence'}
 
 $images=@($rows | Where-Object { Test-Path (Join-Path $OutputDirectory $_.imagePath) })
 $thumbWidth=360;$thumbHeight=274;$labelHeight=34;$columns=3;$gridRows=[Math]::Ceiling($images.Count/$columns)
@@ -229,9 +233,9 @@ try{$graphics.Clear([System.Drawing.Color]::Black);for($i=0;$i-lt$images.Count;$
 
 $terminationReasons=if($byId.ContainsKey('termination')){$byId['termination'].framebufferMetrics.terminationReasons}else{$null}
 $expectedFiles=@($cases|ForEach-Object{"$($_.id).png"})+@("diagnostic.jsonl","diagnostic-metrics.json","diagnostic-summary.json","contact-sheet.png","diagnostic.log")
-$summary=[ordered]@{schemaVersion="2.0";headSha=$headSha;checkoutSha=$checkoutSha;runId=$runId;requestedGroups=$cases.Count;successfulGroups=$rows.Count;sameExeSha256=$exeSha;diskOuter=35.0;filmDiskExposure=1.55;effectiveSource="gpu-uniform-readback";pixelDataSource="native-webview2-window-screenshot";framebufferDataSource="webgl2-gl.readPixels-rgba8";visualAcceptance=$false;diagnosticFinding=$finding;thirdReachPixels=$reach;thirdPreTransPixels=$pre;thirdPostTransPixels=$post;terminationReasons=$terminationReasons;captureErrors=@($captureErrors);files=$expectedFiles}
+$summary=[ordered]@{schemaVersion="2.0";headSha=$headSha;checkoutSha=$checkoutSha;runId=$runId;requestedGroups=$cases.Count;successfulGroups=$rows.Count;sameExeSha256=$exeSha;diskOuter=35.0;filmDiskExposure=1.55;effectiveSource="gpu-uniform-readback";pixelDataSource="native-webview2-window-screenshot";framebufferDataSource="webgl2-gl.readPixels-rgba8";visualAcceptance=$false;diagnosticFinding=$finding;thirdReachPixels=$reach;thirdDiskHitPixels=$diskHit;thirdPreTransPixels=$pre;thirdPostTransPixels=$post;terminationReasons=$terminationReasons;captureErrors=@($captureErrors);files=$expectedFiles}
 $summary|ConvertTo-Json -Depth 10|Set-Content $summaryPath
-Write-DiagnosticLog "DIAGNOSTIC_FINDING finding=$finding thirdReachPixels=$reach thirdPreTransPixels=$pre thirdPostTransPixels=$post visualAcceptance=false"
+Write-DiagnosticLog "DIAGNOSTIC_FINDING finding=$finding thirdReachPixels=$reach thirdDiskHitPixels=$diskHit thirdPreTransPixels=$pre thirdPostTransPixels=$post visualAcceptance=false"
 if($captureErrors.Count -gt 0){throw "Diagnostic capture infrastructure errors: $($captureErrors -join ' | ')"}
 if($rows.Count -ne $cases.Count){throw "Diagnostic must produce exactly $($cases.Count) evidence rows."}
 Write-DiagnosticLog "DIAGNOSTIC_OK processRuns=$($rows.Count) exeSha256=$exeSha source=gpu-uniform-readback finding=$finding visualAcceptance=false"

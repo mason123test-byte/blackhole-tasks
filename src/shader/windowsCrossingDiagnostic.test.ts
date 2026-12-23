@@ -42,9 +42,12 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(smoke).toContain("[regex]::IsMatch($lastTitle,");
     expect(diagnostic).toContain('visualAcceptance=$false');
     expect(diagnostic).toContain('third-equatorial-reach-absent');
-    expect(diagnostic).toContain('third-plus-disk-rgba8-output-absent-pre-transmittance');
-    expect(diagnostic).toContain('third-plus-disk-rgba8-output-absent-post-transmittance');
-    expect(diagnostic).toContain('third-plus-disk-rgba8-output-present-post-transmittance');
+    expect(diagnostic).toContain('third-disk-hit');
+    expect(diagnostic).toContain('third-finite-disk-hit-absent');
+    expect(diagnostic).toContain('third-disk-hit-rgba8-output-absent-pre-transmittance');
+    expect(diagnostic).toContain('third-disk-hit-rgba8-output-absent-post-transmittance');
+    expect(diagnostic).toContain('third-disk-hit-rgba8-output-present-post-transmittance');
+    expect(diagnostic).toContain('thirdDiskHitPixels=$diskHit');
     expect(diagnostic).toContain('terminationReasons');
     expect(diagnostic).toContain('diagnostic-metrics.json');
   });

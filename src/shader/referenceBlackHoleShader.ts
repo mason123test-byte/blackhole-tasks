@@ -403,7 +403,13 @@ void main() {
     outColor = vec4(diagnosticThirdPreTrans, clamp(diagnosticThirdPreCoverage, 0.0, 1.0));
     return;
   }
-  if (crossingDiagnosticMode > 5.5) {
+  if (crossingDiagnosticMode > 6.5 && crossingDiagnosticMode < 7.5) {
+    uint diskCrossingCountInPath = (path.x >> 8u) & 15u;
+    float reachedThirdDiskHit = diskCrossingCountInPath >= 3u ? 1.0 : 0.0;
+    outColor = vec4(vec3(reachedThirdDiskHit), reachedThirdDiskHit);
+    return;
+  }
+  if (crossingDiagnosticMode > 5.5 && crossingDiagnosticMode < 6.5) {
     vec3 terminationColor = diagnosticThirdReached > 0.5 ? vec3(0.50) : terminationDiagnosticColor(diagnosticTerminationReason);
     outColor = vec4(terminationColor, 1.0);
     return;

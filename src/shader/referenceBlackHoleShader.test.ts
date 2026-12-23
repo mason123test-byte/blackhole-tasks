@@ -123,6 +123,8 @@ describe("Interstellar Gargantua Kerr WebGL black-hole port", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("uint pathReason = path.x & 15u;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("uint equatorialCrossingCount = (path.x >> 4u) & 15u;");
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float reachedThirdEquator = equatorialCrossingCount >= 3u ? 1.0 : 0.0;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("uint diskCrossingCountInPath = (path.x >> 8u) & 15u;");
+    expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain("float reachedThirdDiskHit = diskCrossingCountInPath >= 3u ? 1.0 : 0.0;");
   });
 
   it("keeps tracing through a translucent thin disk while fading physical higher-order crossings", () => {
