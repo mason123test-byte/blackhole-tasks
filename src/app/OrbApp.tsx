@@ -355,7 +355,7 @@ export function OrbApp() {
         setSceneTransition(transition);
       });
       try {
-        await backend.window("set_scene_expanded", { expanded: true });
+        await backend.window("set_scene_expanded", { expanded: next });
       } catch (error) {
         flushSync(() => {
           setExpanded(false);
