@@ -123,10 +123,10 @@ float diskStreakSample(float diskRadius, float turns, float swirl) {
 ${KERR_SOLVER}
 void sampleDiskSurface(float hitRadius, float hitPhi, float patternTime, out vec3 diskColor, out float diskAlpha) {
   float experimentDiskOuter = visualExperimentDiskOuter();
-  float innerEdge = smoothstep(DISK_INNER, min(10.3, experimentDiskOuter), hitRadius);
+  float innerEdge = smoothstep(DISK_INNER, min(8.8, experimentDiskOuter), hitRadius);
   float outerSpan = experimentDiskOuter - DISK_INNER;
-  float outerEdge = 1.0 - smoothstep(DISK_INNER + 0.25 * outerSpan, DISK_INNER + 0.77 * outerSpan, hitRadius);
-  float radialEmission = innerEdge * outerEdge * pow(DISK_INNER / hitRadius, 0.38);
+  float outerEdge = 1.0 - smoothstep(DISK_INNER + 0.12 * outerSpan, DISK_INNER + 0.92 * outerSpan, hitRadius);
+  float radialEmission = innerEdge * outerEdge * pow(DISK_INNER / hitRadius, 0.30);
   float kepler = pow(DISK_INNER / hitRadius, 1.5);
   // Integer-period azimuth keeps both sides of the polar cut continuous.
   float turns = fract(hitPhi / (2.0 * PI) - patternTime * kepler * 0.017);
@@ -426,6 +426,7 @@ void main() {
 export const KERR_GEOMETRY_FRAGMENT = REFERENCE_BLACK_HOLE_FRAGMENT.replace(
   "#version 300 es", "#version 300 es\n#define KERR_GEOMETRY_PASS 1",
 );
+
 
 
 
