@@ -71,10 +71,12 @@ function Assert-DiagnosticReceipt($Receipt, $Case) {
 }
 
 function Get-Finding([int64]$ReachPixels, [int64]$PreTransPixels, [int64]$PostTransPixels) {
-  if ($ReachPixels -eq 0) { return "third-valid-crossing-not-reached" }
-  if ($PreTransPixels -eq 0) { return "third-reached-but-emission-zero" }
-  if ($PostTransPixels -eq 0) { return "third-emission-present-but-post-transmittance-zero" }
-  return "third-post-transmittance-contribution-present"
+  # Reach counts equatorial-plane crossings. The other counts are RGBA8
+  # diagnostic output and cannot establish that physical emissivity is zero.
+  if ($ReachPixels -eq 0) { return "third-equatorial-reach-absent" }
+  if ($PreTransPixels -eq 0) { return "third-plus-disk-rgba8-output-absent-pre-transmittance" }
+  if ($PostTransPixels -eq 0) { return "third-plus-disk-rgba8-output-absent-post-transmittance" }
+  return "third-plus-disk-rgba8-output-present-post-transmittance"
 }
 
 if ($SelfTest) {
