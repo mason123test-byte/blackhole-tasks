@@ -880,6 +880,115 @@ button.primary {
 }
 .gravity-app.is-expanded::before { display: none; }
 .gravity-app.is-expanded .black-hole-canvas { z-index: 1; }
+.gravity-collapse-field {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgb(0 0 0 / 0.98) 0 11%, rgb(0 0 0 / 0.72) 18%, transparent 52%);
+}
+.gravity-collapse-field::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(0.16);
+  border-radius: 50%;
+  background: #010102;
+  box-shadow: 0 0 14px 5px rgb(255 142 66 / 0.45), 0 0 90px 30px rgb(255 105 39 / 0.18);
+}
+.gravity-app.is-collapsing .gravity-collapse-field {
+  animation: gravity-collapse-field 720ms cubic-bezier(.2,.75,.18,1) both;
+}
+.gravity-app.is-expanding .gravity-collapse-field {
+  animation: gravity-collapse-field 720ms cubic-bezier(.2,.75,.18,1) reverse both;
+}
+.gravity-app.is-collapsing .black-hole-canvas {
+  transform: scale(1.12);
+  filter: brightness(1.32) saturate(1.12);
+  transition: transform 720ms cubic-bezier(.2,.75,.18,1), filter 720ms ease;
+}
+.gravity-app.is-expanding .black-hole-canvas {
+  transform: scale(1.12);
+  filter: brightness(1.32) saturate(1.12);
+  animation: gravity-hole-return 720ms cubic-bezier(.2,.75,.18,1) both;
+}
+.gravity-app.is-collapsing .gravity-toolbar {
+  animation: gravity-toolbar-collapse 720ms cubic-bezier(.2,.75,.18,1) both;
+  transform-origin: 50% 50%;
+}
+.gravity-app.is-expanding .gravity-toolbar {
+  animation: gravity-toolbar-collapse 720ms cubic-bezier(.2,.75,.18,1) reverse both;
+  transform-origin: 50% 50%;
+}
+.gravity-app.is-collapsing .gravity-hint,
+.gravity-app.is-expanding .gravity-hint { animation: gravity-collapse-ui 720ms cubic-bezier(.2,.75,.18,1) both; }
+.gravity-app.is-collapsing .gravity-quadrant,
+.gravity-app.is-expanding .gravity-quadrant {
+  animation: gravity-quadrant-collapse 720ms cubic-bezier(.2,.75,.18,1) both;
+  transform-origin: 50% 50%;
+}
+.gravity-app.is-expanding .gravity-quadrant { animation-direction: reverse; }
+.gravity-app.is-collapsing .gravity-q1 { --collapse-x: 34%; --collapse-y: 34%; --collapse-rotate: 8deg; }
+.gravity-app.is-collapsing .gravity-q2 { --collapse-x: -34%; --collapse-y: 34%; --collapse-rotate: -8deg; }
+.gravity-app.is-collapsing .gravity-q3 { --collapse-x: 34%; --collapse-y: -34%; --collapse-rotate: -8deg; }
+.gravity-app.is-collapsing .gravity-q4 { --collapse-x: -34%; --collapse-y: -34%; --collapse-rotate: 8deg; }
+.gravity-app.is-expanding .gravity-q1 { --collapse-x: 34%; --collapse-y: 34%; --collapse-rotate: 8deg; }
+.gravity-app.is-expanding .gravity-q2 { --collapse-x: -34%; --collapse-y: 34%; --collapse-rotate: -8deg; }
+.gravity-app.is-expanding .gravity-q3 { --collapse-x: 34%; --collapse-y: -34%; --collapse-rotate: -8deg; }
+.gravity-app.is-expanding .gravity-q4 { --collapse-x: -34%; --collapse-y: -34%; --collapse-rotate: 8deg; }
+.gravity-app.is-collapsing .gravity-center-control { animation: gravity-core-pulse 720ms ease-in both; }
+.gravity-app.is-expanding .gravity-center-control { animation: gravity-core-pulse 720ms ease-out reverse both; }
+
+@keyframes gravity-collapse-field {
+  0% { opacity: 0; }
+  28% { opacity: 0.18; }
+  70% { opacity: 0.82; }
+  100% { opacity: 1; }
+}
+@keyframes gravity-collapse-ui {
+  0% { opacity: 1; transform: perspective(900px) scale(1) rotateX(0deg); filter: blur(0); }
+  42% { opacity: 0.9; transform: perspective(900px) scale(.92) rotateX(8deg) skewX(-2deg); filter: blur(1px); }
+  100% { opacity: 0; transform: perspective(900px) scale(.18) rotateX(28deg) skewX(-8deg); filter: blur(8px); }
+}
+@keyframes gravity-toolbar-collapse {
+  0% { opacity: 1; transform: translateX(-50%) perspective(900px) scale(1) rotateX(0deg); filter: blur(0); }
+  42% { opacity: 0.9; transform: translateX(-50%) perspective(900px) scale(.92) rotateX(8deg) skewX(-2deg); filter: blur(1px); }
+  100% { opacity: 0; transform: translateX(-50%) perspective(900px) scale(.18) rotateX(28deg) skewX(-8deg); filter: blur(8px); }
+}
+@keyframes gravity-quadrant-collapse {
+  0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0deg); filter: blur(0); }
+  45% { opacity: .78; transform: translate(calc(var(--collapse-x) * .28), calc(var(--collapse-y) * .28)) scale(.86) rotate(calc(var(--collapse-rotate) * .35)); filter: blur(1px); }
+  100% { opacity: 0; transform: translate(var(--collapse-x), var(--collapse-y)) scale(.08) rotate(var(--collapse-rotate)); filter: blur(9px); }
+}
+@keyframes gravity-core-pulse {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  55% { transform: translate(-50%, -50%) scale(1.16); opacity: .78; }
+  100% { transform: translate(-50%, -50%) scale(.82); opacity: .2; }
+}
+@keyframes gravity-hole-return {
+  0% { transform: scale(1.12); filter: brightness(1.32) saturate(1.12); }
+  100% { transform: scale(1); filter: brightness(1) saturate(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gravity-app.is-collapsing .gravity-collapse-field,
+  .gravity-app.is-expanding .gravity-collapse-field,
+  .gravity-app.is-collapsing .gravity-toolbar,
+  .gravity-app.is-expanding .gravity-toolbar,
+  .gravity-app.is-collapsing .gravity-hint,
+  .gravity-app.is-expanding .gravity-hint,
+  .gravity-app.is-collapsing .gravity-quadrant,
+  .gravity-app.is-expanding .gravity-quadrant,
+  .gravity-app.is-collapsing .gravity-center-control,
+  .gravity-app.is-expanding .gravity-center-control,
+  .gravity-app.is-expanding .black-hole-canvas {
+    animation-duration: 1ms;
+  }
+}
 .gravity-app.is-expanded .gravity-toolbar {
   top: 13px;
   width: min(560px, calc(100% - 64px));
@@ -1107,3 +1216,4 @@ button.primary {
   .gravity-app.is-expanded .gravity-q3 { padding-right: 105px; padding-top: 70px; }
   .gravity-app.is-expanded .gravity-q4 { padding-left: 105px; padding-top: 70px; }
 }
+

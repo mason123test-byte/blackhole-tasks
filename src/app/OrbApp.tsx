@@ -10,6 +10,8 @@ import type { Quadrant, Task, TaskStatus } from "../types/task";
 import { quadrantLabels } from "../utils/quadrant";
 
 const QUADRANTS: Quadrant[] = ["q1", "q2", "q3", "q4"];
+const SCENE_TRANSITION_MS = 720;
+type SceneTransition = "idle" | "expanding" | "collapsing";
 const statusLabels: Record<TaskStatus, string> = {
   todo: "待办",
   doing: "进行中",
@@ -28,7 +30,6 @@ interface TaskDragSession {
   active: boolean;
   target: Quadrant | null;
 }
-
 const isQuadrant = (value: string | undefined): value is Quadrant =>
   value !== undefined && QUADRANTS.includes(value as Quadrant);
 
@@ -270,6 +271,7 @@ function QuadrantZone({
 }
 
 export function OrbApp() {
+  const nativeRuntime = "__TAURI_INTERNALS__" in window;
   const settings = useSettingsStore((state) => state.settings);
   const loadSettings = useSettingsStore((state) => state.load);
   const { tasks, error, loadAll, updateTask } = useTaskStore();
@@ -279,11 +281,13 @@ export function OrbApp() {
     if (!("__TAURI_INTERNALS__" in window)) return new URLSearchParams(location.search).get("compact") !== "1";
     return false;
   });
+  const [sceneTransition, setSceneTransition] = useState<SceneTransition>("idle");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addingQuadrant, setAddingQuadrant] = useState<Quadrant | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"全部" | "未完成" | "已完成">("全部");
   const search = useRef<HTMLInputElement>(null);
+  const transitionLock = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const beginAdd = useCallback((quadrant: Quadrant) => {
     setEditingId(null);
@@ -303,6 +307,7 @@ export function OrbApp() {
     if (!("__TAURI_INTERNALS__" in window)) return;
     const cleanups = [
       listen("scene:expanded-changed", (event) => {
+        if (transitionLock.current) return;
         const next = Boolean(event.payload);
         sessionStorage.setItem("blackhole-scene-expanded", next ? "1" : "0");
         setExpanded(next);
@@ -330,14 +335,52 @@ export function OrbApp() {
   }, [expanded]);
 
   const setSceneExpanded = async (next: boolean) => {
+    if (transitionLock.current || next === expanded) return;
+    if (!nativeRuntime) {
+      flushSync(() => {
+        setExpanded(next);
+        setSceneTransition("idle");
+      });
+      return;
+    }
+    transitionLock.current = true;
+    const transition: SceneTransition = next ? "expanding" : "collapsing";
     sessionStorage.setItem("blackhole-scene-expanded", next ? "1" : "0");
-    // Commit the matching DOM state synchronously before asking Tauri to resize
-    // the transparent native window. Waiting for requestAnimationFrame here can
-    // stall behind a multi-second expanded Kerr frame on WebView2.
-    flushSync(() => {
-      setExpanded(next);
-    });
-    await backend.window("set_scene_expanded", { expanded: next });
+    if (next) {
+      // Render the expanded DOM first, then ask Tauri to resize the transparent
+      // window. The reverse path keeps the expanded surface alive until the
+      // collapse animation has reached the event horizon.
+      flushSync(() => {
+        setExpanded(true);
+        setSceneTransition(transition);
+      });
+      try {
+        await backend.window("set_scene_expanded", { expanded: true });
+      } catch (error) {
+        flushSync(() => {
+          setExpanded(false);
+          setSceneTransition("idle");
+        });
+        transitionLock.current = false;
+        throw error;
+      }
+      window.setTimeout(() => {
+        setSceneTransition("idle");
+        transitionLock.current = false;
+      }, SCENE_TRANSITION_MS);
+      return;
+    } else {
+      flushSync(() => setSceneTransition(transition));
+    }
+    window.setTimeout(() => {
+      flushSync(() => {
+        setExpanded(false);
+        setSceneTransition("idle");
+      });
+      void backend.window("set_scene_expanded", { expanded: false }).finally(() => {
+        transitionLock.current = false;
+      });
+    }, SCENE_TRANSITION_MS);
   };
 
   const visibleTasks = useMemo(() => {
@@ -472,6 +515,7 @@ export function OrbApp() {
   };
 
   const startMove = (event: React.PointerEvent) => {
+    if (sceneTransition !== "idle") return;
     const target = event.target as HTMLElement;
     const blockedControl = target.closest("input,textarea,select,.gravity-quadrant,.gravity-toolbar")
       || (target.closest("button") && !target.closest(".gravity-core-button"));
@@ -493,7 +537,9 @@ export function OrbApp() {
 
   return (
     <main
-      className={`gravity-app ${expanded ? "is-expanded" : "is-collapsed"}`}
+      className={`gravity-app ${expanded ? "is-expanded" : "is-collapsed"} ${sceneTransition !== "idle" ? `is-${sceneTransition}` : ""}`}
+      data-scene-transition={sceneTransition}
+      aria-busy={sceneTransition !== "idle"}
       aria-label="黑洞四象限任务空间"
       onPointerDown={startMove}
       onPointerMove={(event) => {
@@ -524,6 +570,8 @@ export function OrbApp() {
         editingTaskId={editingId}
         onError={setRenderError}
       />
+
+      {sceneTransition !== "idle" && <div className="gravity-collapse-field" aria-hidden="true" />}
 
       {renderError && <div className="gravity-render-error" role="alert"><strong>无法启动 WebGL2 黑洞</strong><span>{renderError}</span></div>}
 
@@ -598,3 +646,5 @@ export function OrbApp() {
     </main>
   );
 }
+
+
