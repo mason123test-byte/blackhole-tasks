@@ -40,7 +40,7 @@ const float KERR_MAX_STEP = 1.55;
 const float KERR_ERROR_TOL = 0.00035;
 const int KERR_MAX_RETRIES = 5;
 const float OBSERVER_R = 74.1;
-const float OBSERVER_THETA = 1.520;
+const float OBSERVER_THETA = 1.515;
 const float CAMERA_VERTICAL_FOV = 0.55850536;
 
 const float DISK_INNER = 4.20;
@@ -150,6 +150,10 @@ void sampleDiskSurface(float hitRadius, float hitPhi, float patternTime, out vec
   float sheared = vnoiseWrapY(vec2(hitRadius * 2.3 + 0.15 * radialWarp, turns * 358.0 + swirl), 358.0);
   brightness *= mix(0.64, 1.41, sheared);
   brightness *= physicalLayers;
+  // Preserve broad radial support in the film band while leaving the
+  // geodesic intersection and image topology untouched.
+  float bandSupport = mix(0.82, 1.14, smoothstep(0.0, 1.0, radialProgress));
+  brightness *= bandSupport;
   brightness *= mix(1.10, 0.62, smoothstep(0.04, 0.90, radialProgress)); brightness *= visualExperimentFilmDiskExposure();
   float localTemperature = mix(2900.0, 4800.0, clamp(0.74 * innerHeat + 0.26 * streakHeat, 0.0, 1.0));
   vec3 thermalColor = blackbody(localTemperature);
@@ -422,5 +426,6 @@ void main() {
 export const KERR_GEOMETRY_FRAGMENT = REFERENCE_BLACK_HOLE_FRAGMENT.replace(
   "#version 300 es", "#version 300 es\n#define KERR_GEOMETRY_PASS 1",
 );
+
 
 

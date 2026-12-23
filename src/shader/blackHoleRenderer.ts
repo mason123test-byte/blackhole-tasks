@@ -82,15 +82,15 @@ void main() {
   vec4 base = textureLod(u_frame_texture, v_uv, 0.0);
   // Resolve subpixel filaments before the native window downsamples.
   float lod = log2(max(u_resolution.y, 1.0) / 700.0);
-  float fineMix = mix(0.32, 0.12, smoothstep(200.0, 875.0, u_resolution.y));
+  float fineMix = mix(0.18, 0.06, smoothstep(200.0, 875.0, u_resolution.y));
   base = mix(base, textureLod(u_frame_texture, v_uv, 1.0), fineMix);
   vec3 ivory = vec3(1.0, 0.945, 0.80);
   vec3 paleGold = vec3(1.0, 0.875, 0.68);
   vec3 nearGlow = diffusion(max(0.0, 2.1 + lod));
   vec3 midGlow = diffusion(max(0.0, 4.2 + lod));
   vec3 farGlow = diffusion(max(0.0, 5.8 + lod));
-  vec3 mist = (nearGlow * 0.29 + midGlow * 0.33 + farGlow * 0.35) * mix(paleGold, ivory, 0.76);
-  vec3 composed = base.rgb * 0.93 + mist * (1.0 - 0.77 * base.rgb);
+  vec3 mist = (nearGlow * 0.22 + midGlow * 0.24 + farGlow * 0.18) * mix(paleGold, ivory, 0.76);
+  vec3 composed = base.rgb * 0.97 + mist * (1.0 - 0.84 * base.rgb);
   composed = mix(composed, vec3(dot(composed, vec3(0.35, 0.46, 0.19))), 0.095);
   float alpha = max(base.a, clamp(1.65 * max(composed.r,max(composed.g,composed.b)),0.0,1.0));
   // Resolve against the task window's neutral black surface before quantization.
@@ -692,3 +692,4 @@ export function startBlackHole(
     stopSession();
   };
 }
+
