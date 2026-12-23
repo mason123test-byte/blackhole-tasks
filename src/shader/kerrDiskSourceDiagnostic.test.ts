@@ -31,7 +31,7 @@ describe("Kerr disk source structure", () => {
       "float localTemperature = mix(2900.0, 4800.0, clamp(0.74 * innerHeat + 0.26 * streakHeat, 0.0, 1.0));",
     );
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
-      "float radialEmission = innerEdge * outerEdge * pow(DISK_INNER / hitRadius, 0.38);",
+      "float radialEmission = innerEdge * outerEdge * pow(DISK_INNER / hitRadius, 0.30);",
     );
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
       "float radialWarp = (fineNoise - 0.5) * 5.5 + (broadNoise - 0.5) * 3.0;",
@@ -43,3 +43,4 @@ describe("Kerr disk source structure", () => {
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).not.toContain("lowerMajorAxisScale");
   });
 });
+

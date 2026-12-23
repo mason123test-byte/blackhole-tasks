@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { REFERENCE_BLACK_HOLE_FRAGMENT } from "./referenceBlackHoleShader";
 
-const diskFalloff = (radius: number) => Math.pow(4.20 / radius, 0.38);
+const diskFalloff = (radius: number) => Math.pow(4.20 / radius, 0.30);
 
 describe("Gargantua disk thermal stratification", () => {
   it("keeps the physical Kerr geometry while making the inner disk hotter and the outer disk warmer/dimmer", () => {
@@ -33,7 +33,8 @@ describe("Gargantua disk thermal stratification", () => {
     expect(diskFalloff(11.75)).toBeGreaterThan(0.67);
     expect(diskFalloff(9.93)).toBeGreaterThan(0.71);
     expect(REFERENCE_BLACK_HOLE_FRAGMENT).toContain(
-      "pow(DISK_INNER / hitRadius, 0.38)",
+      "pow(DISK_INNER / hitRadius, 0.30)",
     );
   });
 });
+
