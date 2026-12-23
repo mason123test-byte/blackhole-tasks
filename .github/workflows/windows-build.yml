@@ -4,6 +4,7 @@ on:
   push:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       validation_mode:
@@ -21,12 +22,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-build-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.validation_mode || 'visual' }}
+  group: windows-build-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.validation_mode || (github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch') && 'batch' || 'visual') }}
   cancel-in-progress: true
 
 jobs:
   frontend-fast:
     name: Frontend fast checks
+    if: ${{ !(github.event_name == 'pull_request' && github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -48,6 +50,7 @@ jobs:
 
   rust-fast:
     name: Rust fast checks
+    if: ${{ !(github.event_name == 'pull_request' && github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch')) }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -121,7 +124,7 @@ jobs:
 
   windows-visual:
     name: Windows visual evidence
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.validation_mode == 'visual' }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.validation_mode == 'visual') && !(github.event_name == 'pull_request' && github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch')) }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -216,7 +219,7 @@ jobs:
 
   windows-crossing-diagnostic:
     name: Windows crossing-order diagnostic
-    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'diagnostic') || (github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks') }}
+    if: ${{ ((github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'diagnostic') || (github.event_name == 'pull_request' && github.event.pull_request.number == 1 && github.head_ref == 'agent/initial-blackhole-tasks')) && !(github.event_name == 'pull_request' && github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch')) }}
     runs-on: windows-latest
     timeout-minutes: 55
     steps:
@@ -273,7 +276,7 @@ jobs:
 
   windows-batch:
     name: Windows visual batch
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'batch' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'batch') || (github.event_name == 'pull_request' && github.event.action == 'labeled' && contains(github.event.pull_request.labels.*.name, 'visual-batch')) }}
     runs-on: windows-latest
     timeout-minutes: 70
     steps:
