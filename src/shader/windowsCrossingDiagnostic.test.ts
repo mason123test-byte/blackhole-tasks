@@ -12,7 +12,7 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("CROSSING_DIAGNOSTIC_SELF_TEST_OK");
-    expect(result.stdout).toContain("stagedFindings=4");
+    expect(result.stdout).toContain("stagedFindings=5");
     const lengthMatch = result.stdout.match(/longReceiptLength=(\d+)/);
     expect(lengthMatch).not.toBeNull();
     expect(Number(lengthMatch?.[1])).toBeGreaterThan(400);

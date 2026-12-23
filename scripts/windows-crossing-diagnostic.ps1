@@ -106,7 +106,7 @@ if ($SelfTest) {
     try { Assert-DiagnosticReceipt (Read-DiagnosticReceipt $bad) $case } catch { $failed = $true }
     if (-not $failed) { throw "Crossing diagnostic contract accepted invalid evidence." }
   }
-  "CROSSING_DIAGNOSTIC_SELF_TEST_OK longReceiptLength=$($longGood.Length) stagedFindings=4"
+  "CROSSING_DIAGNOSTIC_SELF_TEST_OK longReceiptLength=$($longGood.Length) stagedFindings=5"
   return
 }
 
