@@ -21,8 +21,8 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
   it("keeps every diagnostic selector accepted by the Windows capture receipt", () => {
     const smoke = readFileSync(resolve(process.cwd(), "scripts/windows-interaction-smoke.ps1"), "utf8");
     const diagnostic = readFileSync(resolve(process.cwd(), "scripts/windows-crossing-diagnostic.ps1"), "utf8");
-    const receipt = smoke.match(/^\\$diagnosticReceiptPattern = '([^'\\r\\n]+)'$/m);
-    const allowed = smoke.match(/\\[ValidateSet\\(([^)]*)\\)\\]/);
+    const receipt = smoke.match(/^\$diagnosticReceiptPattern = '([^'\r\n]+)'$/m);
+    const allowed = smoke.match(/\[ValidateSet\(([^)]*)\)\]/);
     expect(receipt?.[1]).toBeDefined();
     expect(allowed?.[1]).toBeDefined();
 
