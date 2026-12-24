@@ -79,7 +79,7 @@ if (-not $visualSource.Contains($hardcodedCandidateCapture)) {
 # frame is also capturable so zero remains auditable negative evidence. The
 # bypass is capture-only and is never visual acceptance.
 $readinessAnchor = '[int]$Matches[1] -gt 100 -and [int]$Matches[2] -ge 240 -and [int]$Matches[3] -ge 180'
-$diagnosticReceiptPattern = 'crossingSource=gpu-uniform-readback;requestedCrossingOrder=(first|second|third-plus|third-reach|third-pre-trans|termination);effectiveVisualCompare=[0-9.]+;effectiveCrossingOrder=(first|second|third-plus|third-reach|third-pre-trans|termination)'
+$diagnosticReceiptPattern = 'crossingSource=gpu-uniform-readback;requestedCrossingOrder=(first|second|third-plus|third-reach|third-disk-hit|third-pre-trans|termination);effectiveVisualCompare=[0-9.]+;effectiveCrossingOrder=(first|second|third-plus|third-reach|third-disk-hit|third-pre-trans|termination)'
 # Do not allow the empty-capture exception to consume the loading frame.
 # Require the dimensions, complete FBO and g1 counters from one title.
 $script:ReadyFramePattern = if ($AllowEmptyDiagnosticCapture) {

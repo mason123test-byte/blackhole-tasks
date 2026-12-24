@@ -18,6 +18,29 @@ describe("Windows crossing-order diagnostic evidence contract", () => {
     expect(Number(lengthMatch?.[1])).toBeGreaterThan(400);
   }, 15_000);
 
+  it("keeps every diagnostic selector accepted by the Windows capture receipt", () => {
+    const smoke = readFileSync(resolve(process.cwd(), "scripts/windows-interaction-smoke.ps1"), "utf8");
+    const diagnostic = readFileSync(resolve(process.cwd(), "scripts/windows-crossing-diagnostic.ps1"), "utf8");
+    const receipt = smoke.match(/^\\$diagnosticReceiptPattern = '([^'\\r\\n]+)'$/m);
+    const allowed = smoke.match(/\\[ValidateSet\\(([^)]*)\\)\\]/);
+    expect(receipt?.[1]).toBeDefined();
+    expect(allowed?.[1]).toBeDefined();
+
+    const receiptPattern = new RegExp(receipt?.[1] ?? "");
+    const modes = [...new Set([...diagnostic.matchAll(/crossingOrder="([^"]+)"/g)]
+      .map((match) => match[1]).filter((mode) => mode !== "normal"))];
+    expect(modes).toContain("third-disk-hit");
+    for (const mode of modes) {
+      expect(allowed?.[1]).toContain('"crossing-' + mode + '"');
+      const title = "crossingSource=gpu-uniform-readback;requestedCrossingOrder=" + mode
+        + ";effectiveVisualCompare=9.000000;effectiveCrossingOrder=" + mode;
+      expect(receiptPattern.test(title), mode).toBe(true);
+    }
+    expect(receiptPattern.test(
+      "crossingSource=gpu-uniform-readback;requestedCrossingOrder=unknown;effectiveVisualCompare=9;effectiveCrossingOrder=unknown",
+    )).toBe(false);
+  });
+
   it("uses actual Win32 title length while preserving all-black diagnostic evidence without accepting it visually", () => {
     const smoke = readFileSync(resolve(process.cwd(), "scripts/windows-interaction-smoke.ps1"), "utf8");
     const diagnostic = readFileSync(resolve(process.cwd(), "scripts/windows-crossing-diagnostic.ps1"), "utf8");
